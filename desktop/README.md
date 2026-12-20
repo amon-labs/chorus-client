@@ -1,5 +1,5 @@
 # Chorus Desktop
 
-The independent desktop client is planned for Windows, Linux and macOS. The existing [Apple client](../apple/README.md) currently supports macOS.
+The independent desktop client is planned for Windows, Linux and macOS. On macOS, the [Apple client](../apple/README.md) offers an adaptive experience close to iPad. The independent Desktop client will complement it with a desktop-oriented experience.
 
-Framework selection, implementation and native verification entry points will be established with the desktop delivery requirement.
+The [desktop technology evaluation](https://github.com/amon-labs/chorus-client/issues/8) will validate the candidate stack before establishing the application foundation and native verification entry points.
