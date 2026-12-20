@@ -2,7 +2,7 @@
 
 Chorus is a player-first rehearsal platform for bands.
 
-Native clients for Apple and Android, built independently for low-latency audio playback, rehearsal sync, and adaptive layouts.
+Independent native clients for Apple and Android, with a separate desktop client planned. The current projects provide local playback and application foundations; remote music and rehearsal collaboration are under development.
 
 ---
 
@@ -15,6 +15,8 @@ Native clients for Apple and Android, built independently for low-latency audio 
 | **Desktop** (`desktop/`) | Planned Windows, Linux and macOS client (macOS currently supported by `apple/`) | Windows, Linux, macOS | [Desktop Scope](desktop/README.md) |
 
 ---
+
+See the [product backlog](https://github.com/amon-labs/chorus-client/issues) for upcoming features and desktop technology evaluation.
 
 ## Quick Start
 
@@ -56,7 +58,7 @@ chorus-client/
 │   ├── app/src/main/        # UI shell, navigation, Media3 service, Room DB
 │   ├── app/src/test/        # Robolectric and JUnit unit test suite
 │   └── bin/                 # Native Gradle verification and format wrappers
-├── desktop/                 # Reserved directory for Windows/Linux desktop client
+├── desktop/                 # Independent macOS, Windows and Linux client (planned)
 ├── CONTRIBUTING.md          # Human contributor guide, workflow, and version rules
 └── AGENTS.md                # Machine-facing agent architecture invariants
 ```
