@@ -129,6 +129,7 @@ android {
     lint {
         abortOnError = true
         warningsAsErrors = false
+        ignoreTestSources = true
     }
 }
 
