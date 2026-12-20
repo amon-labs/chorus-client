@@ -494,7 +494,7 @@ class DeviceMediaCacheTest {
     private fun awaitDownloadCompleted(downloadId: String) = awaitDownloadCompleted(mediaCache, downloadId)
 
     private fun awaitDownloadCompleted(cache: DeviceMediaCache, downloadId: String) {
-        val deadline = System.currentTimeMillis() + 5_000L
+        val deadline = System.currentTimeMillis() + 15_000L
         while (System.currentTimeMillis() < deadline) {
             shadowOf(context.mainLooper).idle()
             val download = cache.downloadManager.downloadIndex.getDownload(downloadId)

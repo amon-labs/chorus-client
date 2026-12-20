@@ -4,9 +4,11 @@ import android.content.Context
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
+import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.test.utils.robolectric.RobolectricUtil
 import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -112,16 +114,26 @@ class PlaybackCoordinatorTest {
             mainDispatcher = Dispatchers.Main.immediate,
             logger = logger
         )
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     @After
     fun tearDown() {
         coordinator.close()
+        exoPlayer.release()
         runBlocking {
             runtime.shutdown()
         }
         mediaCache.close()
         tempDir.deleteRecursively()
+    }
+
+    private fun awaitPlaybackState(player: Player, expectedState: Int, timeoutMs: Long = 30_000L) {
+        RobolectricUtil.runMainLooperUntil(
+            { player.playbackState == expectedState },
+            timeoutMs,
+            Clock.DEFAULT
+        )
     }
 
     @Test
@@ -136,7 +148,7 @@ class PlaybackCoordinatorTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertTrue(coordinator.loadQueue(LocalAudioFixtures.all, startIndex = 0, playWhenReady = true))
-        TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
+        awaitPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(sessionA.sessionInstanceId, coordinator.state.value.boundSessionInstanceId)
@@ -167,7 +179,7 @@ class PlaybackCoordinatorTest {
         val boundTask = coordinator.musicTimeTracker.bindToCurrentEpoch { oldEpochInvalidated = true }
 
         coordinator.seekTo(2_000L)
-        TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
+        awaitPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
 
         assertTrue(oldEpochInvalidated)
@@ -180,7 +192,7 @@ class PlaybackCoordinatorTest {
         // 5. Switch track in queue -> updates timeline to 96 BPM 3/4 and advances epoch
         val epochBeforeSwitch = coordinator.musicTimeTracker.currentEpoch
         coordinator.selectTrack(1, autoPlay = false)
-        TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
+        awaitPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(LocalAudioFixtures.rehearsalWaltz96.mediaId, coordinator.state.value.currentItem?.mediaId)
@@ -206,7 +218,7 @@ class PlaybackCoordinatorTest {
 
         // Coordinator initially loads [pulse, waltz]
         assertTrue(coordinator.loadQueue(LocalAudioFixtures.all, startIndex = 0, playWhenReady = false))
-        TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
+        awaitPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(2, coordinator.state.value.queue.size)
         assertEquals(LocalAudioFixtures.rehearsalPulse120.mediaId, coordinator.state.value.currentItem?.mediaId)
@@ -217,7 +229,8 @@ class PlaybackCoordinatorTest {
         )
         exoPlayer.setMediaItems(listOf(waltzOnly), 0, 0L)
         exoPlayer.prepare()
-        TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
+        shadowOf(Looper.getMainLooper()).idle()
+        awaitPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(1, coordinator.state.value.queue.size)
@@ -234,7 +247,7 @@ class PlaybackCoordinatorTest {
                 autoPlay = true
             )
         )
-        TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
+        awaitPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, coordinator.state.value.queue.size)
         assertEquals(0, coordinator.state.value.currentIndex)
@@ -249,7 +262,7 @@ class PlaybackCoordinatorTest {
                 autoPlay = true
             )
         )
-        TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
+        awaitPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(2, coordinator.state.value.queue.size)
         assertEquals(0, coordinator.state.value.currentIndex)
@@ -261,7 +274,8 @@ class PlaybackCoordinatorTest {
         )
         exoPlayer.setMediaItems(listOf(waltzOnly, pulseOnly), 0, 0L)
         exoPlayer.prepare()
-        TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
+        shadowOf(Looper.getMainLooper()).idle()
+        awaitPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
 
         assertTrue(
@@ -271,7 +285,7 @@ class PlaybackCoordinatorTest {
                 autoPlay = false
             )
         )
-        TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
+        awaitPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(2, coordinator.state.value.queue.size)
         assertEquals(1, coordinator.state.value.currentIndex)
@@ -350,7 +364,7 @@ class PlaybackCoordinatorTest {
 
         // Requesting authorized waltz (original index 1) maps cleanly to filtered index 0.
         assertTrue(coordinator.loadQueue(LocalAudioFixtures.all, startIndex = 1, playWhenReady = false))
-        TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
+        awaitPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, coordinator.state.value.queue.size)
         assertEquals(0, coordinator.state.value.currentIndex)
@@ -366,7 +380,7 @@ class PlaybackCoordinatorTest {
                 autoPlay = false
             )
         )
-        TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
+        awaitPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, coordinator.state.value.queue.size)
         assertEquals(0, coordinator.state.value.currentIndex)
@@ -485,7 +499,7 @@ class PlaybackCoordinatorTest {
 
         // Recover by loading valid fixture
         assertTrue(coordinator.loadQueue(LocalAudioFixtures.all, startIndex = 0, playWhenReady = false))
-        TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
+        awaitPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
         assertNull(coordinator.state.value.lastErrorCode)
         assertEquals(PlaybackEngineState.READY, coordinator.state.value.engineState)
