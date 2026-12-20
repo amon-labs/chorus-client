@@ -218,6 +218,7 @@ class PlaybackCoordinatorTest {
         )
         exoPlayer.setMediaItems(listOf(waltzOnly), 0, 0L)
         exoPlayer.prepare()
+        shadowOf(Looper.getMainLooper()).idle()
         TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
 
@@ -262,6 +263,7 @@ class PlaybackCoordinatorTest {
         )
         exoPlayer.setMediaItems(listOf(waltzOnly, pulseOnly), 0, 0L)
         exoPlayer.prepare()
+        shadowOf(Looper.getMainLooper()).idle()
         TestPlayerRunHelper.runUntilPlaybackState(exoPlayer, Player.STATE_READY)
         shadowOf(Looper.getMainLooper()).idle()
 
