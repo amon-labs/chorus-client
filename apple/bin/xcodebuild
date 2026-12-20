@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+apple_root=$(cd "$(dirname "$0")/.." && pwd)
+
+# Versioned CLI builds use the repository's full-history commit count. Direct
+# Xcode IDE builds retain neutral project defaults (0.0.0 / build 1 / unknown).
+is_archive=false
+for argument in "$@"; do
+    if [[ "$argument" == "archive" ]]; then
+        is_archive=true
+        break
+    fi
+done
+if [[ "$is_archive" == "true" && -z "${CHORUS_APPLE_BUILD_NUMBER:-}" ]]; then
+    echo "Archive requires an explicit CHORUS_APPLE_BUILD_NUMBER" >&2
+    exit 64
+fi
+
+version_json=$("$apple_root/bin/version" --json)
+version_metadata=$(python3 - "$version_json" "${CHORUS_APPLE_BUILD_NUMBER:-1}" "$is_archive" <<'PYVERSION'
+import json
+import re
+import sys
+
+metadata = json.loads(sys.argv[1])
+build_number = sys.argv[2]
+is_archive = sys.argv[3] == "true"
+if metadata.get("bundle_marketing_version") is None or not metadata.get("full_commit_sha"):
+    raise SystemExit("Apple version metadata requires this repository's complete Git history; fetch full history or use the direct IDE placeholder build")
+if is_archive and metadata.get("dirty") is not False:
+    raise SystemExit("Archive requires a clean working tree so its recorded commit SHA identifies the archived source")
+if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", build_number):
+    raise SystemExit("CHORUS_APPLE_BUILD_NUMBER must contain one to three period-separated integers")
+print("\t".join((metadata["bundle_marketing_version"], build_number, metadata["full_commit_sha"])))
+PYVERSION
+)
+IFS=$'\t' read -r apple_marketing_version apple_build_number apple_git_sha <<< "$version_metadata"
+metadata_args=(
+    "CHORUS_APPLE_MARKETING_VERSION=$apple_marketing_version"
+    "CHORUS_APPLE_BUILD_NUMBER=$apple_build_number"
+    "CHORUS_GIT_COMMIT_SHA=$apple_git_sha"
+)
+
+# GitHub runners cannot approve SwiftPM macro fingerprints interactively.
+# Limit noninteractive macro execution to the committed package versions.
+if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+    set -- -onlyUsePackageVersionsFromResolvedFile -skipMacroValidation "$@"
+fi
+
+exec /usr/bin/xcrun xcodebuild "$@" "${metadata_args[@]}"

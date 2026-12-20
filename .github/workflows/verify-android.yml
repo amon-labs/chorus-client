@@ -1,0 +1,100 @@
+name: Verify Android
+
+on:
+  pull_request:
+    branches:
+      - main
+      - "release/*"
+  push:
+    branches:
+      - main
+      - "release/*"
+    paths:
+      - "android/**"
+      - "!android/**/*.md"
+      - ".github/workflows/verify-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Android verification scope
+    runs-on: ubuntu-latest
+    outputs:
+      android: ${{ steps.changes.outputs.android }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Determine Android verification scope
+        id: changes
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          android=false
+          if [[ "$EVENT" == workflow_dispatch ]] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            android=true
+          else
+            git diff --no-renames --name-only -z "$BASE" HEAD > "$RUNNER_TEMP/changed-files"
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                .github/workflows/verify-android.yml) android=true ;;
+                android/*.md) ;;
+                android/*) android=true ;;
+                *) ;;
+              esac
+            done < "$RUNNER_TEMP/changed-files"
+          fi
+          printf 'android=%s\n' "$android" >> "$GITHUB_OUTPUT"
+          printf 'Android: %s\n' "$android"
+  android:
+    name: Android (Ubuntu)
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out exact source revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Ensure Android SDK platform 37.2 is installed
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export ANDROID_HOME="$SDK_ROOT"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          if [[ ! -d "$SDK_ROOT/platforms/android-37.2" ]]; then
+            set +o pipefail
+            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" >/dev/null
+            sdk_status=${PIPESTATUS[1]}
+            set -o pipefail
+            if [[ "$sdk_status" -ne 0 ]]; then
+              exit "$sdk_status"
+            fi
+          fi
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+      - name: Verify Android build, unit tests, and lint
+        run: ./android/bin/verify

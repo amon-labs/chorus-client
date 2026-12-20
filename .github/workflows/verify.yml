@@ -1,0 +1,275 @@
+name: Verify
+
+on:
+  pull_request:
+    branches:
+      - main
+      - "release/*"
+  push:
+    branches:
+      - main
+      - "release/*"
+    paths:
+      - "apple/**"
+      - "!apple/**/*.md"
+      - ".github/workflows/verify.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Verification scope
+    runs-on: ubuntu-latest
+    outputs:
+      apple: ${{ steps.changes.outputs.apple }}
+      ui: ${{ steps.changes.outputs.ui }}
+      ios: ${{ steps.changes.outputs.ios }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Determine Apple verification scope
+        id: changes
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apple=false ui=false ios=false
+          if [[ "$EVENT" == workflow_dispatch ]] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            apple=true ui=true ios=true
+          else
+            git diff --no-renames --name-only -z "$BASE" HEAD > "$RUNNER_TEMP/changed-files"
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                .github/workflows/verify.yml) apple=true; ui=true; ios=true ;;
+                AGENTS.md|README.md|.gitignore|.github/*template*|.github/workflows/*|android/*|desktop/*) ;;
+                apple/*.md) ;;
+                apple/ChorusTests/*) apple=true ;;
+                apple/ChorusUITests/*|apple/bin/test-ui) apple=true; ui=true ;;
+                apple/Chorus/Data/*|apple/Chorus/Resources/*) apple=true; ios=true ;;
+                apple/*) apple=true; ui=true; ios=true ;;
+                *) ;;
+              esac
+            done < "$RUNNER_TEMP/changed-files"
+          fi
+          # A merge commit can reuse a successful PR's exact tested tree. Verify the
+          # requested Apple steps actually ran; missing/API-error evidence falls back to testing.
+          if [[ "$EVENT" == push && "$apple" == true ]] && parent=$(git rev-parse HEAD^2 2>/dev/null) && [[ "$(git rev-parse HEAD^{tree})" == "$(git rev-parse "$parent^{tree}")" ]]; then
+            tree=$(git rev-parse HEAD^{tree})
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/verify.yml/runs?event=pull_request&head_sha=$parent&status=success&per_page=10" \
+              --jq ".workflow_runs[] | select(.head_commit.tree_id == \"$tree\") | .id" 2>/dev/null) || runs=''
+            for run in $runs; do
+              jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" 2>/dev/null) || continue
+              if jq -e --argjson ui "$ui" --argjson ios "$ios" '
+                any(.jobs[]; .name == "Apple (Xcode 27.3)" and .conclusion == "success" and
+                  ([.steps[] | select(.conclusion == "success") | .name] |
+                    index("Check out exact source revision") != null and
+                    index("Build and run macOS unit tests") != null and
+                    (if $ui then index("Run macOS UI tests without rebuilding") != null else true end) and
+                    (if $ios then index("Build generic iOS client") != null else true end)))
+              ' <<< "$jobs" >/dev/null; then
+                echo "Reusing Apple verification from PR run $run for identical tree $tree"
+                apple=false ui=false ios=false
+                break
+              fi
+            done
+          fi
+          printf 'apple=%s\nui=%s\nios=%s\n' "$apple" "$ui" "$ios" >> "$GITHUB_OUTPUT"
+          printf 'macOS unit: %s, UI: %s, iOS: %s\n' "$apple" "$ui" "$ios"
+  apple:
+    name: Apple (Xcode 27.3)
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - name: Check Apple toolchain availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'CHORUS_DERIVED_DATA=%s\n' "$RUNNER_TEMP/DerivedData" >> "$GITHUB_ENV"
+
+          xcodebuild_path="$DEVELOPER_DIR/usr/bin/xcodebuild"
+          if [[ ! -x "$xcodebuild_path" ]]; then
+            echo "::error::Xcode 27.3 is not available at $DEVELOPER_DIR"
+            for candidate in /Applications/Xcode*.app; do
+              [[ -d "$candidate" ]] && printf '%s\n' "$candidate"
+            done | sort || true
+            exit 1
+          fi
+
+          toolchain_version="$("$xcodebuild_path" -version)"
+          printf '%s\n' "Runner architecture: $(uname -m)"
+          sw_vers
+          printf '%s\n' "DEVELOPER_DIR=$DEVELOPER_DIR"
+          printf '%s\n' "$toolchain_version"
+          printf '%s\n' "xcodebuild: $(xcrun --find xcodebuild)"
+          printf '%s\n' "Swift: $(xcrun swift --version)"
+          printf '%s\n' "iPhoneOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+          printf '%s\n' "iPhoneSimulator SDK: $(xcrun --sdk iphonesimulator --show-sdk-version)"
+          printf '%s\n' "macOS SDK: $(xcrun --sdk macosx --show-sdk-version)"
+
+          if [[ "$(uname -m)" != "arm64" ]]; then
+            echo "::error::The xcode-27 runner must provide arm64"
+            exit 1
+          fi
+          if ! grep -Fqx 'Xcode 27.3' <<<"$toolchain_version" || \
+             ! grep -Fqx 'Build version 27C47' <<<"$toolchain_version"; then
+            echo "::error::Expected Xcode 27.3 (27C47), but the selected toolchain reported a different version"
+            exit 1
+          fi
+
+      - name: Check out exact source revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Cache Swift package checkouts
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/DerivedData/SourcePackages
+          key: swiftpm-xcode-27-arm64-xcode-27.3-${{ hashFiles('apple/Chorus.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: |
+            swiftpm-xcode-27-arm64-xcode-27.3-
+      # Cache compiler outputs, not test results or whole application bundles.
+      - name: Restore Xcode compilation cache
+        id: compilation-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/ChorusCompilationCache
+          key: xcode-cas-27C47-arm64-${{ hashFiles('apple/Chorus.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            xcode-cas-27C47-arm64-${{ hashFiles('apple/Chorus.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-
+      - name: Enable native compilation caching
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/ChorusCompilationCache"
+          config="$RUNNER_TEMP/chorus-ci.xcconfig"
+          printf 'COMPILATION_CACHE_ENABLE_CACHING = YES\nCOMPILATION_CACHE_CAS_PATH = %s\n' "$RUNNER_TEMP/ChorusCompilationCache" > "$config"
+          printf 'XCODE_XCCONFIG_FILE=%s\n' "$config" >> "$GITHUB_ENV"
+      - name: Build and run macOS unit tests
+        id: unit
+        run: ./apple/bin/verify
+      - name: Report unit-test crash diagnostics
+        if: failure() && steps.unit.outcome == 'failure'
+        shell: bash
+        run: |
+          set -u
+          for result in "$CHORUS_DERIVED_DATA"/Logs/Test/chorus-verify.*/UnitTests.xcresult; do
+            [[ -d "$result" ]] || continue
+            report_dir=$(mktemp -d)
+            xcrun xcresulttool export diagnostics --path "$result" --output-path "$report_dir" || true
+            xcrun xcresulttool get log --type console --path "$result" > "$report_dir/console.json" || true
+            xcrun xcresulttool export attachments --only-failures --path "$result" --output-path "$report_dir/attachments" || true
+            python3 - "$report_dir" <<'PY'
+          import json
+          import pathlib
+          import re
+          import sys
+          import time
+          import zipfile
+
+          root = pathlib.Path(sys.argv[1])
+          pattern = re.compile(r"fatal error|assertion failed|precondition|SIG[A-Z]+|EXC_(?:BAD|CRASH|BREAKPOINT)|incorrect actor executor|swift_task_checkIsolated|dispatch_assert_queue|unexpectedly found nil|crash:", re.I)
+
+          def inspect(name, data):
+              if name.endswith(".ips"):
+                  try:
+                      decoder = json.JSONDecoder()
+                      record, end = decoder.raw_decode(data.lstrip())
+                      rest = data.lstrip()[end:].strip()
+                      if rest:
+                          record = json.loads(rest)
+                      if record.get("procName") != "Chorus":
+                          return
+                      print(f"Crash: {pathlib.Path(name).name}")
+                      print("Exception:", record.get("exception"))
+                      print("Termination:", record.get("termination"))
+                      threads = record.get("threads", [])
+                      index = record.get("faultingThread")
+                      thread = threads[index] if isinstance(index, int) and 0 <= index < len(threads) else next((t for t in threads if t.get("triggered")), {})
+                      images = record.get("usedImages", [])
+                      for frame in thread.get("frames", [])[:35]:
+                          i = frame.get("imageIndex", -1)
+                          image = images[i].get("name", "") if isinstance(i, int) and 0 <= i < len(images) else ""
+                          print(image, frame.get("symbol", ""), frame.get("imageOffset", ""))
+                      return
+                  except (ValueError, TypeError, AttributeError) as error:
+                      print(f"Could not decode {pathlib.Path(name).name}: {error}")
+              if name.endswith(".crash"):
+                  # Legacy report: only exception and faulting-thread sections.
+                  print(f"Legacy crash: {pathlib.Path(name).name}")
+                  lines = data.splitlines()
+                  for i, line in enumerate(lines):
+                      if line.startswith(("Exception Type:", "Termination Reason:", "Crashed Thread:")):
+                          print(line)
+                      if re.match(r"Thread \\d+ Crashed:", line):
+                          print("\\n".join(lines[i:i+36]))
+                  return
+              if "StandardOutputAndStandardError" in name or name.endswith(("console.json", ".log", ".txt")):
+                  # Print bounded error excerpts, not complete console/environment logs.
+                  for line in [line for line in data.splitlines() if pattern.search(line)][:35]:
+                      print(pathlib.Path(name).name, line[:600])
+
+          for file in root.rglob("*"):
+              if not file.is_file():
+                  continue
+              print("Diagnostic file:", file.relative_to(root))
+              if zipfile.is_zipfile(file):
+                  with zipfile.ZipFile(file) as archive:
+                      for member in archive.infolist():
+                          if member.is_dir() or member.file_size > 20_000_000:
+                              continue
+                          name = member.filename
+                          if name.endswith((".ips", ".crash", ".txt", ".log")) or "StandardOutputAndStandardError" in name:
+                              inspect(name, archive.read(member).decode(errors="replace"))
+              elif file.stat().st_size <= 20_000_000 and (file.suffix in (".ips", ".crash", ".txt", ".log", ".json") or "StandardOutputAndStandardError" in file.name):
+                  inspect(file.name, file.read_text(errors="replace"))
+
+          # Host crash reports may live outside xcresult on macOS.
+          for file in (pathlib.Path.home() / "Library/Logs/DiagnosticReports").rglob("Chorus*"):
+              if file.is_file() and file.suffix in (".ips", ".crash") and time.time() - file.stat().st_mtime < 600:
+                  inspect(file.name, file.read_text(errors="replace"))
+          PY
+            rm -rf "$report_dir"
+          done
+      - name: Run macOS UI tests without rebuilding
+        if: needs.changes.outputs.ui == 'true'
+        env:
+          CHORUS_UI_TEST_CAPABILITY: supported
+          CHORUS_UI_TEST_DERIVED_DATA: ${{ runner.temp }}/DerivedData
+          CHORUS_UI_TEST_REUSE_BUILD: "1"
+        run: ./apple/bin/test-ui
+      - name: Build generic iOS client
+        if: needs.changes.outputs.ios == 'true'
+        run: |
+          ./apple/bin/xcodebuild \
+            -project apple/Chorus.xcodeproj \
+            -scheme Chorus \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$CHORUS_DERIVED_DATA" \
+            -onlyUsePackageVersionsFromResolvedFile \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      # Save even when tests fail: successful compilation work is still useful.
+      - name: Save Xcode compilation cache
+        if: always() && !cancelled() && steps.compilation-cache.outcome == 'success' && steps.compilation-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/ChorusCompilationCache
+          key: ${{ steps.compilation-cache.outputs.cache-primary-key }}

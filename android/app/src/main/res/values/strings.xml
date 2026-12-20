@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Chorus</string>
+    <string name="download_channel_name">Offline Media Retention</string>
+    <string name="download_channel_description">Manages explicitly retained offline rehearsal audio renditions.</string>
+</resources>

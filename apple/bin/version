@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+apple_root=$(cd "$(dirname "$0")/.." && pwd)
+mode="${1:-plain}"
+
+python3 - "$apple_root" "$mode" <<'PY'
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+apple_root = Path(sys.argv[1])
+mode = sys.argv[2]
+
+with open(apple_root / "version.json", "r", encoding="utf-8") as f:
+    baseline = json.load(f)
+
+major = int(baseline["major"])
+minor = int(baseline["minor"])
+milestone = str(baseline.get("milestone", ""))
+bundle_marketing_version = None
+
+def run_git(args):
+    return subprocess.run(
+        ["git", *args],
+        cwd=apple_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+shallow_res = run_git(["rev-parse", "--is-shallow-repository"])
+is_shallow = shallow_res.returncode == 0 and shallow_res.stdout.strip() == "true"
+
+top_res = run_git(["rev-parse", "--show-toplevel"])
+git_root = (
+    Path(top_res.stdout.strip()).resolve()
+    if top_res.returncode == 0 and top_res.stdout.strip()
+    else None
+)
+repo_is_git_root = (
+    git_root is not None
+    and apple_root.resolve().parent == git_root
+)
+sha_res = run_git(["rev-parse", "HEAD"]) if repo_is_git_root else None
+full_commit_sha = (
+    sha_res.stdout.strip()
+    if sha_res is not None and sha_res.returncode == 0 and sha_res.stdout.strip()
+    else None
+)
+commit_sha = full_commit_sha[:12] if full_commit_sha else None
+
+count_res = run_git(["rev-list", "--count", full_commit_sha]) if full_commit_sha is not None else None
+has_full_history = (
+    repo_is_git_root
+    and not is_shallow
+    and count_res is not None
+    and count_res.returncode == 0
+    and count_res.stdout.strip().isdigit()
+)
+commit_count = int(count_res.stdout.strip()) if has_full_history else None
+if commit_count is not None:
+    bundle_marketing_version = f"{major}.{minor}.{commit_count}"
+
+status_res = run_git(["status", "--porcelain"]) if repo_is_git_root else None
+git_available = (
+    repo_is_git_root
+    and commit_sha is not None
+    and status_res is not None
+    and status_res.returncode == 0
+)
+dirty = git_available and bool(status_res.stdout.strip())
+
+if has_full_history and commit_count is not None:
+    build_number = commit_count
+    diagnostic_version = f"{major}.{minor}.{build_number}-dev" if dirty else f"{major}.{minor}.{build_number}"
+elif commit_sha is not None:
+    build_number = None
+    suffix = "-dirty" if dirty else ""
+    diagnostic_version = f"{major}.{minor}.0-dev+{commit_sha}{suffix}"
+else:
+    build_number = None
+    diagnostic_version = f"{major}.{minor}.unknown"
+
+if mode == "--json":
+    print(json.dumps({
+        "major": major,
+        "minor": minor,
+        "bundle_marketing_version": bundle_marketing_version,
+        "git_available": git_available,
+        "shallow": is_shallow,
+        "commit_sha": commit_sha,
+        "full_commit_sha": full_commit_sha,
+        "commit_count": commit_count,
+        "dirty": dirty if git_available else None,
+        "build_number": build_number,
+        "diagnostic_version": diagnostic_version,
+        "milestone": milestone,
+    }, indent=2))
+else:
+    print(diagnostic_version)
+PY

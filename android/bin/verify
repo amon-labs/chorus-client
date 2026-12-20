@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ANDROID_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+cd "$ANDROID_DIR"
+
+echo "Chorus Android version: $("$SCRIPT_DIR/version")"
+"$SCRIPT_DIR/version" --json
+java -version 2>&1 | head -n 3
+"$SCRIPT_DIR/gradle" --version --no-daemon | grep -E "^(Gradle |Kotlin:|Launcher JVM:|OS:)" || true
+
+"$SCRIPT_DIR/gradle" spotlessCheck :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --no-daemon "$@"

@@ -1,0 +1,15 @@
+.DS_Store
+DerivedData/
+.build/
+**/.build/
+.mobilebuildmcp/
+.xcodebuildmcp/
+*.xcuserstate
+xcuserdata/
+LOCAL_WORKSPACE.md
+AGENTS.local.md
+.local/
+__pycache__/
+*.pyc
+*.profraw
+node_modules/

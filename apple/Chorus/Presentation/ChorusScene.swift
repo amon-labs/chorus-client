@@ -1,0 +1,116 @@
+import Observation
+import SwiftUI
+
+/// SwiftUI retains one instance for each WindowGroup scene.
+@MainActor
+@Observable
+final class ChorusSceneScope {
+    let application: ApplicationScope
+    var columnVisibility: NavigationSplitViewVisibility = .automatic
+
+    init(application: ApplicationScope) {
+        self.application = application
+    }
+}
+
+struct ChorusScene: View {
+    static let windowID = "main"
+
+    private enum Section: String {
+        case home, about
+    }
+
+    @State private var scope: ChorusSceneScope
+    @SceneStorage("chorus.main.section") private var section: Section?
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
+    @Environment(\.openWindow) private var openWindow
+
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+
+    init(application: ApplicationScope) {
+        _scope = State(initialValue: ChorusSceneScope(application: application))
+    }
+
+    var body: some View {
+        Group {
+            #if os(iOS)
+            if horizontalSizeClass == .compact {
+                tabs
+            } else {
+                splitView
+            }
+            #else
+            splitView
+            #endif
+        }
+        .environment(scope.application)
+    }
+
+    private var splitView: some View {
+        @Bindable var scope = scope
+        return NavigationSplitView(columnVisibility: $scope.columnVisibility) {
+            List(selection: $section) {
+                NavigationLink(value: Section.home) {
+                    Label("Home", systemImage: "house")
+                }
+
+                NavigationLink(value: Section.about) {
+                    Label("About Chorus", systemImage: "info.circle")
+                }
+                .accessibilityIdentifier("navigation.about")
+            }
+            .navigationTitle("Chorus")
+        } detail: {
+            switch section {
+            case .home, nil: home
+            case .about: AboutChorus()
+            }
+        }
+        .toolbar {
+            if supportsMultipleWindows {
+                ToolbarItem {
+                    Button("New Window", systemImage: "plus") {
+                        openWindow(id: Self.windowID)
+                    }
+                }
+            }
+        }
+    }
+
+    #if os(iOS)
+    private var tabs: some View {
+        TabView(selection: Binding(get: { section ?? .home }, set: { section = $0 })) {
+            NavigationStack {
+                home
+            }
+            .tabItem { Label("Home", systemImage: "house") }
+            .tag(Section.home)
+
+            NavigationStack {
+                AboutChorus()
+            }
+            .tabItem { Label("About Chorus", systemImage: "info.circle") }
+            .tag(Section.about)
+        }
+    }
+    #endif
+
+    private var home: some View {
+        LocalPlaybackView(playback: scope.application.playback)
+    }
+}
+
+private struct AboutChorus: View {
+    @Environment(ApplicationScope.self) private var application
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("About Chorus", systemImage: "info.circle")
+        } description: {
+            Text("Version \(application.buildInfo.version) (\(application.buildInfo.build))")
+                .accessibilityIdentifier("about.version")
+        }
+    }
+}

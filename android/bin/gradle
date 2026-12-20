@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+android_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+
+if [[ -z "${ANDROID_HOME:-}" ]]; then
+  if [[ -n "${ANDROID_SDK_ROOT:-}" ]]; then
+    export ANDROID_HOME="$ANDROID_SDK_ROOT"
+  elif [[ -d "$HOME/Library/Android/sdk" ]]; then
+    export ANDROID_HOME="$HOME/Library/Android/sdk"
+  elif [[ -d "$HOME/Android/Sdk" ]]; then
+    export ANDROID_HOME="$HOME/Android/Sdk"
+  fi
+fi
+
+if [[ -z "${ANDROID_HOME:-}" || ! -d "$ANDROID_HOME" ]]; then
+  echo "error: ANDROID_HOME is not set and no standard Android SDK directory was found." >&2
+  exit 1
+fi
+
+# Resolve version metadata once outside Gradle so builds stay deterministic
+# and configuration-cache friendly without shelling out to git inside Gradle.
+version_metadata=$("$android_root/bin/version" --gradle)
+IFS='|' read -r android_version_name android_version_sha <<<"$version_metadata"
+export CHORUS_ANDROID_RESOLVED_VERSION_NAME="$android_version_name"
+export CHORUS_ANDROID_RESOLVED_VERSION_SHA="$android_version_sha"
+
+exec "$android_root/gradlew" -p "$android_root" "$@"

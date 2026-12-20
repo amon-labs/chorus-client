@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+apple_root=$(cd "$(dirname "$0")/.." && pwd)
+
+derived_data=${CHORUS_DERIVED_DATA:-/tmp/chorus-apple-derived}
+"$apple_root/bin/xcodebuild" \
+    -disableAutomaticPackageResolution \
+    -project "$apple_root/Chorus.xcodeproj" \
+    -scheme Chorus \
+    -destination 'platform=macOS' \
+    -derivedDataPath "$derived_data" \
+    CODE_SIGNING_ALLOWED=NO \
+    build-for-testing
+# Preserve the test result and expose actual failures in CI, not just test names.
+mkdir -p "$derived_data/Logs/Test"
+result_dir=$(mktemp -d "$derived_data/Logs/Test/chorus-verify.XXXXXX")
+result_bundle="$result_dir/UnitTests.xcresult"
+if "$apple_root/bin/xcodebuild" \
+    -disableAutomaticPackageResolution \
+    -project "$apple_root/Chorus.xcodeproj" \
+    -scheme Chorus \
+    -destination 'platform=macOS' \
+    -derivedDataPath "$derived_data" \
+    -resultBundlePath "$result_bundle" \
+    -only-testing:ChorusTests \
+    CODE_SIGNING_ALLOWED=NO \
+    test-without-building; then
+    printf 'Unit test result: %s\n' "$result_bundle"
+else
+    status=$?
+    printf 'Unit tests failed (exit %s). Result bundle: %s\n' "$status" "$result_bundle" >&2
+    if [[ -d "$result_bundle" ]]; then
+        /usr/bin/xcrun xcresulttool get test-results summary --path "$result_bundle" || true
+        /usr/bin/xcrun xcresulttool get test-results tests --path "$result_bundle" || true
+    fi
+    exit "$status"
+fi
