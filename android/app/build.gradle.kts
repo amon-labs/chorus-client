@@ -116,6 +116,7 @@ android {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
             all {
+                it.maxHeapSize = "2048m"
                 it.jvmArgs("--enable-native-access=ALL-UNNAMED")
                 val screenshotDir = providers.systemProperty("chorus.screenshot.dir").orNull
                 if (screenshotDir != null) {

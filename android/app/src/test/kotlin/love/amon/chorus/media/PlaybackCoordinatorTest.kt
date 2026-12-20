@@ -117,6 +117,7 @@ class PlaybackCoordinatorTest {
     @After
     fun tearDown() {
         coordinator.close()
+        exoPlayer.release()
         runBlocking {
             runtime.shutdown()
         }
