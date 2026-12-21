@@ -113,21 +113,27 @@ jobs:
           while read -r checksum package; do
             package_path="$RUNNER_TEMP/$package"
             downloaded=false
-            for attempt in 1 2 3 4 5; do
-              rm -f "$package_path"
-              echo "Downloading $package (attempt $attempt of 5)..."
-              if curl --fail --location --http1.1 --connect-timeout 30 --max-time 600 \
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+              if [[ -f "$package_path" ]]; then
+                if printf '%s  %s\n' "$checksum" "$package_path" | shasum -a 256 -c - >/dev/null 2>&1; then
+                  downloaded=true
+                  break
+                fi
+              fi
+              echo "Downloading $package (attempt $attempt of 10)..."
+              curl --fail --location --http1.1 -C - --connect-timeout 30 --max-time 600 \
                 "https://gstreamer.freedesktop.org/data/pkg/osx/$GSTREAMER_VERSION/$package" \
-                --output "$package_path" && \
-                printf '%s  %s\n' "$checksum" "$package_path" | shasum -a 256 -c -; then
+                --output "$package_path" || true
+              if [[ -f "$package_path" ]] && printf '%s  %s\n' "$checksum" "$package_path" | shasum -a 256 -c -; then
                 downloaded=true
                 break
               fi
-              echo "Attempt $attempt failed for $package, retrying in 3 seconds..."
-              sleep 3
+              backoff=$((attempt * 4))
+              echo "Attempt $attempt failed for $package, retrying in ${backoff} seconds..."
+              sleep "$backoff"
             done
             if [[ "$downloaded" != true ]]; then
-              echo "Failed to download and verify $package after 5 attempts" >&2
+              echo "Failed to download and verify $package after 10 attempts" >&2
               exit 1
             fi
             sudo installer -pkg "$package_path" -target /
@@ -179,7 +185,9 @@ jobs:
             } else {
               Write-Warning "curl exited on attempt $attempt with code $LASTEXITCODE"
             }
-            Start-Sleep -Seconds 3
+            $backoff = $attempt * 5
+            Write-Host "Waiting $backoff seconds before next attempt..."
+            Start-Sleep -Seconds $backoff
           }
           if (-not $downloaded) {
             throw "Failed to download and verify $package after 10 attempts"
