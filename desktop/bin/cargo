@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+desktop_root=$(cd "$(dirname "$0")/.." && pwd)
+repository_root=$(cd "$desktop_root/.." && pwd)
+if [[ $(git -C "$repository_root" rev-parse --is-shallow-repository) != false ]]; then
+    echo "Versioned Desktop builds require the repository's complete Git history." >&2
+    exit 1
+fi
+
+base_version=$(awk -F '"' '/^version = "/ { print $2; exit }' "$desktop_root/Cargo.toml")
+version_prefix=${base_version%.*}
+patch=$(git -C "$repository_root" rev-list --count HEAD)
+export CHORUS_DESKTOP_VERSION="$version_prefix.$patch"
+export CHORUS_GIT_COMMIT_SHA=$(git -C "$repository_root" rev-parse HEAD)
+if [[ -n $(git -C "$repository_root" status --porcelain) ]]; then
+    CHORUS_DESKTOP_VERSION="$CHORUS_DESKTOP_VERSION-dev"
+fi
+
+cd "$desktop_root"
+exec cargo "$@"

@@ -2,7 +2,7 @@
 
 Chorus is a player-first rehearsal platform for bands.
 
-Independent native clients for Apple and Android, with a separate desktop client planned. The current projects provide local playback and application foundations; remote music and rehearsal collaboration are under development.
+Independent native clients for Apple, Android and Desktop. Apple and Android provide local playback and application foundations; Desktop has a native application foundation. Remote music and rehearsal collaboration are under development.
 
 ---
 
@@ -12,11 +12,11 @@ Independent native clients for Apple and Android, with a separate desktop client
 | :--- | :--- | :--- | :--- |
 | **Apple** (`apple/`) | Swift 6, SwiftUI Multiplatform, AVAudioEngine, SwiftData | iOS 18+, iPadOS 18+, macOS 15+ | [Apple Guide](apple/README.md) |
 | **Android** (`android/`) | Kotlin, Jetpack Compose, Media3 / ExoPlayer, Room 3, Koin | Android 10+ (API 29–36/37) | [Android Guide](android/README.md) |
-| **Desktop** (`desktop/`) | Planned Windows, Linux and macOS client (macOS currently supported by `apple/`) | Windows, Linux, macOS | [Desktop Scope](desktop/README.md) |
+| **Desktop** (`desktop/`) | Rust, GPUI Kit, GStreamer, Tokio, SQLx / SQLite | Windows x64, Linux x64/ARM64, macOS 15+ x64/ARM64 | [Desktop Guide](desktop/README.md) |
 
 ---
 
-See the [product backlog](https://github.com/amon-labs/chorus-client/issues) for upcoming features and desktop technology evaluation.
+See the [product backlog](https://github.com/amon-labs/chorus-client/issues) for upcoming features and platform milestones.
 
 ## Quick Start
 
@@ -43,6 +43,14 @@ cd android
 ```
 *See [android/README.md](android/README.md) and [android/DEVELOPMENT.md](android/DEVELOPMENT.md) for full setup instructions.*
 
+### Desktop Client
+```sh
+cd desktop
+./bin/cargo run --locked
+./bin/verify
+```
+*See [desktop/DEVELOPMENT.md](desktop/DEVELOPMENT.md) for Rust and native SDK prerequisites on each platform.*
+
 ---
 
 ## Repository Structure
@@ -58,7 +66,10 @@ chorus-client/
 │   ├── app/src/main/        # UI shell, navigation, Media3 service, Room DB
 │   ├── app/src/test/        # Robolectric and JUnit unit test suite
 │   └── bin/                 # Native Gradle verification and format wrappers
-├── desktop/                 # Independent macOS, Windows and Linux client (planned)
+├── desktop/                 # Independent macOS, Windows and Linux native client
+│   ├── src/                 # Application composition, window and runtime
+│   ├── tests/               # Headless native media and storage regressions
+│   └── bin/                 # Versioned Cargo and verification entry points
 ├── CONTRIBUTING.md          # Human contributor guide, workflow, and version rules
 └── AGENTS.md                # Machine-facing agent architecture invariants
 ```

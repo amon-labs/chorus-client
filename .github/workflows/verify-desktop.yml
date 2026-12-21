@@ -1,0 +1,129 @@
+name: Verify Desktop
+
+on:
+  pull_request:
+    branches: [main, "release/*"]
+    paths:
+      - "desktop/**"
+      - "!desktop/**/*.md"
+      - ".github/workflows/verify-desktop.yml"
+  push:
+    branches: [main, "release/*"]
+    paths:
+      - "desktop/**"
+      - "!desktop/**/*.md"
+      - ".github/workflows/verify-desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-desktop-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - runner: macos-15
+            target: aarch64-apple-darwin
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      GSTREAMER_VERSION: "1.28.9"
+    steps:
+      - name: Check out exact source revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+          cd desktop
+          rustc --version --verbose
+          cargo --version
+          test "$(rustc --version --verbose | sed -n 's/^host: //p')" = "${{ matrix.target }}"
+
+      - name: Install Linux native dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc g++ clang cmake pkg-config libfontconfig-dev libwayland-dev \
+            libwebkit2gtk-4.1-dev libxkbcommon-x11-dev libx11-xcb-dev \
+            libssl-dev libzstd-dev libasound2-dev libvulkan1 vulkan-validationlayers \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-tools
+          pkg-config --modversion gstreamer-1.0
+
+      - name: Install macOS native dependencies
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          while read -r checksum package; do
+            curl --fail --location --retry 3 \
+              "https://gstreamer.freedesktop.org/data/pkg/osx/$GSTREAMER_VERSION/$package" \
+              --output "$RUNNER_TEMP/$package"
+            printf '%s  %s\n' "$checksum" "$RUNNER_TEMP/$package" | shasum -a 256 -c -
+            sudo installer -pkg "$RUNNER_TEMP/$package" -target /
+            rm "$RUNNER_TEMP/$package"
+          done <<'CHECKSUMS'
+          05d27c8e9b4374bbcf1788cf1604bb4b1a4bdcbdc13bc37b67d3a225c8aa86a6 gstreamer-1.0-1.28.9-universal.pkg
+          54e27ccc9af096f7f12cff32b6111b7f1b867d968cb8888e80719ad46a97c777 gstreamer-1.0-devel-1.28.9-universal.pkg
+          CHECKSUMS
+          sdk=/Library/Frameworks/GStreamer.framework/Versions/1.0
+          printf '%s\n' "$sdk/bin" >> "$GITHUB_PATH"
+          printf 'PKG_CONFIG_PATH=%s/lib/pkgconfig\n' "$sdk" >> "$GITHUB_ENV"
+          printf 'RUSTFLAGS=-C link-arg=-Wl,-rpath,%s/lib\n' "$sdk" >> "$GITHUB_ENV"
+
+      - name: Install Windows native dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = $env:GSTREAMER_VERSION
+          $package = "gstreamer-1.0-msvc-x86_64-$version.exe"
+          $installer = Join-Path $env:RUNNER_TEMP $package
+          $sdk = Join-Path $env:RUNNER_TEMP "gstreamer"
+          Invoke-WebRequest "https://gstreamer.freedesktop.org/data/pkg/windows/$version/msvc/$package" -OutFile $installer
+          $checksum = (Get-FileHash -Algorithm SHA256 -Path $installer).Hash
+          if ($checksum -ne "ce4008705e8c6fe92803535b82fb3d6551e183f438e6ef26682ac4d0aca61076") {
+            throw "GStreamer installer checksum mismatch"
+          }
+          $process = Start-Process -FilePath $installer -ArgumentList @("/VERYSILENT", "/NORESTART", "/CURRENTUSER", "/TYPE=devel", "/DIR=`"$sdk`"") -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "GStreamer installer failed: $($process.ExitCode)" }
+          Remove-Item $installer
+          "$sdk\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "PKG_CONFIG_PATH=$sdk\lib\pkgconfig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "GSTREAMER_1_0_ROOT_MSVC_X86_64=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if (-not (Get-Command pkg-config -ErrorAction SilentlyContinue) -and -not (Test-Path "$sdk\bin\pkg-config.exe")) {
+            choco install pkgconfiglite --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          cmake --version
+
+      - name: Verify Desktop build and headless tests
+        shell: bash
+        run: |
+          pkg-config --modversion gstreamer-1.0
+          ./desktop/bin/verify

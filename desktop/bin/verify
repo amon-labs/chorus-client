@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+desktop_root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$desktop_root"
+cargo fmt --check
+./bin/cargo clippy --locked --all-targets -- -D warnings
+./bin/cargo test --locked
+./bin/cargo build --locked
