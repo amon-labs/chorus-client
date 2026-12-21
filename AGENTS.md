@@ -16,4 +16,4 @@ Backend owns account, Band and Session authority and the wire contract. Relay ow
 
 Decide whether the change introduces a capability, important protocol integration or architectural evolution. If so, increment the affected platform's minor and update its milestone. Minor is unbounded; only the maintainer decides major. Fixes and routine maintenance keep the current minor.
 
-Run the relevant platform checks (`./apple/bin/verify` or `./android/bin/verify`) and record what actually ran, on which revision and environment, with any limitations. Keep the contribution focused, and link the PR to its Issue when applicable.
+Run the relevant platform checks (`./apple/bin/verify`, `./android/bin/verify` or `./desktop/bin/verify`) and record what actually ran, on which revision and environment, with any limitations. Keep the contribution focused, and link the PR to its Issue when applicable.
