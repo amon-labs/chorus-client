@@ -1,7 +1,5 @@
-mod application;
-mod runtime;
-
-use runtime::ApplicationRuntime;
+use chorus_desktop::application;
+use chorus_desktop::runtime::ApplicationRuntime;
 use tracing_subscriber::EnvFilter;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

@@ -10,7 +10,7 @@ The first milestone establishes a runnable native window, theme, application run
 
 ## Quick start
 
-Install the Rust and native platform prerequisites in the development guide, then from this directory:
+Install the Rust and native platform prerequisites in the development guide, then run the commands from this directory.
 
 ```sh
 ./bin/cargo run --locked
@@ -19,4 +19,4 @@ Install the Rust and native platform prerequisites in the development guide, the
 
 Windows contributors can run these commands in Git Bash with the MSVC toolchain and the GStreamer development SDK on the executable and package configuration paths. Direct `cargo run --locked` also works with neutral development metadata.
 
-The initial window opens without an account or remote service.
+The initial window opens standalone.

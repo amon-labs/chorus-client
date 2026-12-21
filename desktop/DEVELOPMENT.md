@@ -21,11 +21,11 @@ pkg-config --modversion gstreamer-1.0
 
 ### Windows (x64)
 
-Use 64-bit Windows, Visual Studio Build Tools with the Desktop development with C++ workload and Windows SDK, CMake, Git Bash, and the MSVC Rust toolchain. Install the official GStreamer 1.28.9 MSVC x86_64 installer with the development installation type; make the SDK's `bin` directory available on PATH and set `PKG_CONFIG_PATH` to the SDK's `lib/pkgconfig`. Install a compatible pkg-config utility if the SDK does not provide one. Verify `pkg-config --modversion gstreamer-1.0` in the terminal used to build.
+Use 64-bit Windows, Visual Studio Build Tools with the Desktop development with C++ workload and Windows SDK, CMake, Git Bash, and the MSVC Rust toolchain. Install the official GStreamer 1.28.9 MSVC x86_64 installer with the development installation type. Make the SDK's `bin` directory available on PATH and set `PKG_CONFIG_PATH` to the SDK's `lib/pkgconfig`. Install a compatible pkg-config utility when missing from the SDK. Verify `pkg-config --modversion gstreamer-1.0` in the terminal used to build.
 
 ### Linux (x64 and ARM64)
 
-Ubuntu 24.04 is the CI baseline. Install the GPUI and GStreamer native development dependencies:
+Ubuntu 24.04 is the CI baseline. Install the GPUI and GStreamer native development dependencies with the following commands.
 
 ```sh
 sudo apt-get update
@@ -40,7 +40,7 @@ Use a graphical Wayland or X11 session with a functioning Vulkan driver to run t
 
 ## Developer commands
 
-From `desktop/`:
+Commands run from the `desktop/` directory.
 
 | Operation | Command |
 | --- | --- |
@@ -50,10 +50,10 @@ From `desktop/`:
 | Build | `./bin/cargo build --locked` |
 | Full local verification | `./bin/verify` |
 
-The verification entry point runs formatting, Clippy, tests and the native build. The test fixtures use generated audio and temporary synthetic account databases. They require no music catalog, backend, network service, credentials or real accounts. A separate native run is needed for UI or physical output-device validation. Configure diagnostic filtering with `RUST_LOG`.
+The verification entry point runs formatting, Clippy, tests and the native build. The test fixtures execute locally with synthetic audio and temporary isolated account databases. A separate native run is needed for UI or physical output-device validation. Configure diagnostic filtering with `RUST_LOG`.
 
-The Cargo manifest records Desktop's independent minor and milestone. The versioned CLI wrapper uses the full repository commit count for the patch and injects the commit SHA; a dirty working tree gets the `-dev` suffix. Direct Cargo or IDE builds fall back to the manifest version with `-dev` and an unknown SHA. Fetch complete Git history for versioned builds.
+The Cargo manifest records Desktop's independent minor and milestone. The versioned CLI wrapper uses the full repository commit count for the patch and injects the commit SHA. A dirty working tree gets the `-dev` suffix. Direct Cargo or IDE builds fall back to the manifest version with `-dev` and an unknown SHA. Fetch complete Git history for versioned builds.
 
 ## Release boundaries
 
-The verification workflow builds on each target architecture using GitHub-hosted runners. It exercises headless native tests and does not rely on an interactive display or personal machine. Installer construction, GPU/display verification, screen reader tests, output device changes, signing, notarization and binary redistribution license inventory remain real-platform/release work.
+The verification workflow builds on each target architecture using GitHub-hosted runners. It exercises headless native tests in automated environments. Installer construction, GPU/display verification, screen reader tests, output device changes, signing, notarization and binary redistribution license inventory remain real-platform/release work.
