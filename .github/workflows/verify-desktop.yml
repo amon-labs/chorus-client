@@ -150,10 +150,29 @@ jobs:
           $package = "gstreamer-1.0-msvc-x86_64-$version.exe"
           $installer = Join-Path $env:RUNNER_TEMP $package
           $sdk = Join-Path $env:RUNNER_TEMP "gstreamer"
-          Invoke-WebRequest "https://gstreamer.freedesktop.org/data/pkg/windows/$version/msvc/$package" -OutFile $installer
-          $checksum = (Get-FileHash -Algorithm SHA256 -Path $installer).Hash
-          if ($checksum -ne "ce4008705e8c6fe92803535b82fb3d6551e183f438e6ef26682ac4d0aca61076") {
-            throw "GStreamer installer checksum mismatch"
+          $checksum = "ce4008705e8c6fe92803535b82fb3d6551e183f438e6ef26682ac4d0aca61076"
+          $downloaded = $false
+          for ($attempt = 1; $attempt -le 5; $attempt++) {
+            Remove-Item -Path $installer -Force -ErrorAction SilentlyContinue
+            Write-Host "Downloading $package (attempt $attempt of 5)..."
+            curl.exe --fail --location --http1.1 --connect-timeout 30 --max-time 600 `
+              "https://gstreamer.freedesktop.org/data/pkg/windows/$version/msvc/$package" `
+              --output $installer
+            if ($LASTEXITCODE -eq 0 -and (Test-Path $installer)) {
+              $hash = (Get-FileHash -Algorithm SHA256 -Path $installer).Hash
+              if ($hash.ToLower() -eq $checksum.ToLower()) {
+                $downloaded = $true
+                break
+              } else {
+                Write-Warning "Checksum mismatch on attempt $attempt ($hash)"
+              }
+            } else {
+              Write-Warning "curl failed on attempt $attempt with exit code $LASTEXITCODE"
+            }
+            Start-Sleep -Seconds 3
+          }
+          if (-not $downloaded) {
+            throw "Failed to download and verify $package after 5 attempts"
           }
           $process = Start-Process -FilePath $installer -ArgumentList @("/VERYSILENT", "/NORESTART", "/CURRENTUSER", "/TYPE=devel", "/DIR=`"$sdk`"") -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "GStreamer installer failed: $($process.ExitCode)" }
