@@ -33,7 +33,7 @@ jobs:
         include:
           - runner: macos-15-intel
             target: x86_64-apple-darwin
-          - runner: macos-15
+          - runner: xcode-27
             target: aarch64-apple-darwin
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
@@ -52,9 +52,40 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Select Xcode toolchain
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          selected_xcode=""
+          for candidate in \
+            /Applications/Xcode_27*.app \
+            /Applications/Xcode_26.3*.app \
+            /Applications/Xcode_26*.app; do
+            if [[ -d "$candidate/Contents/Developer" ]]; then
+              selected_xcode="$candidate"
+              break
+            fi
+          done
+
+          if [[ -n "$selected_xcode" ]]; then
+            echo "Selecting Xcode at $selected_xcode"
+            sudo xcode-select -s "$selected_xcode/Contents/Developer"
+            export DEVELOPER_DIR="$selected_xcode/Contents/Developer"
+            printf 'DEVELOPER_DIR=%s\n' "$selected_xcode/Contents/Developer" >> "$GITHUB_ENV"
+          fi
+          printf 'MACOSX_DEPLOYMENT_TARGET=15.0\n' >> "$GITHUB_ENV"
+          export MACOSX_DEPLOYMENT_TARGET=15.0
+          xcodebuild -version
+
       - name: Install Rust toolchain
         shell: bash
         run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+            source "$HOME/.cargo/env"
+            printf '%s\n' "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
           rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
           cd desktop
           rustc --version --verbose
@@ -79,14 +110,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          xcodebuild -version
           while read -r checksum package; do
-            curl --fail --location --retry 3 \
-              "https://gstreamer.freedesktop.org/data/pkg/osx/$GSTREAMER_VERSION/$package" \
-              --output "$RUNNER_TEMP/$package"
-            printf '%s  %s\n' "$checksum" "$RUNNER_TEMP/$package" | shasum -a 256 -c -
-            sudo installer -pkg "$RUNNER_TEMP/$package" -target /
-            rm "$RUNNER_TEMP/$package"
+            package_path="$RUNNER_TEMP/$package"
+            downloaded=false
+            for attempt in 1 2 3 4 5; do
+              rm -f "$package_path"
+              echo "Downloading $package (attempt $attempt of 5)..."
+              if curl --fail --location --http1.1 --connect-timeout 30 --max-time 600 \
+                "https://gstreamer.freedesktop.org/data/pkg/osx/$GSTREAMER_VERSION/$package" \
+                --output "$package_path" && \
+                printf '%s  %s\n' "$checksum" "$package_path" | shasum -a 256 -c -; then
+                downloaded=true
+                break
+              fi
+              echo "Attempt $attempt failed for $package, retrying in 3 seconds..."
+              sleep 3
+            done
+            if [[ "$downloaded" != true ]]; then
+              echo "Failed to download and verify $package after 5 attempts" >&2
+              exit 1
+            fi
+            sudo installer -pkg "$package_path" -target /
+            rm -f "$package_path"
           done <<'CHECKSUMS'
           05d27c8e9b4374bbcf1788cf1604bb4b1a4bdcbdc13bc37b67d3a225c8aa86a6 gstreamer-1.0-1.28.9-universal.pkg
           54e27ccc9af096f7f12cff32b6111b7f1b867d968cb8888e80719ad46a97c777 gstreamer-1.0-devel-1.28.9-universal.pkg
