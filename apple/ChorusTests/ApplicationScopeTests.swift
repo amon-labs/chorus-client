@@ -1,6 +1,5 @@
 import AsyncAlgorithms
 import Clocks
-import Combine
 import Dependencies
 import Observation
 import SwiftUI
@@ -67,8 +66,7 @@ struct ApplicationScopeTests {
         let entered = AsyncChannel<Void>()
         let release = AsyncChannel<Void>()
         let cancellation = CancellationProbe()
-        var events: [AccountScope.ActivityEvent] = []
-        let subscription = previous.observeActivity { events.append($0) }
+        var events = previous.activityCompletions().makeAsyncIterator()
 
         let command = Task {
             try await previous.runActivity {
@@ -99,12 +97,37 @@ struct ApplicationScopeTests {
         #expect(replacement.activity == .idle)
         await #expect(throws: CancellationError.self) { try await command.value }
         #expect(await cancellation.wasCancelled)
-        #expect(events.isEmpty)
-        subscription.cancel()
+        #expect(await events.next() == nil)
 
         let result = try await replacement.runActivity { "current" }
         #expect(result == "current")
         try await application.setAccount(nil)
+    }
+
+    @Test
+    func `Slow and cancelled consumers do not stall other account observers`() async throws {
+        let directory = TemporaryAccountDirectory()
+        defer { directory.remove() }
+        let application = ApplicationScope(databases: AccountDatabase(directory: directory.url))
+        try await application.setAccount(.init(rawValue: "account"))
+        let account = try #require(application.account)
+        var slow = account.activityCompletions().makeAsyncIterator()
+        var fast = account.activityCompletions().makeAsyncIterator()
+        let stream = account.activityCompletions()
+        let listener = Task {
+            var iterator = stream.makeAsyncIterator()
+            return await iterator.next()
+        }
+        listener.cancel()
+        #expect(await listener.value == nil)
+        for revision in 1...32 {
+            try await account.runActivity {}
+            #expect(await fast.next() == revision)
+        }
+        #expect(await slow.next() == account.completionRevision)
+        try await application.setAccount(nil)
+        #expect(await slow.next() == nil)
+        #expect(await fast.next() == nil)
     }
 
     @Test
@@ -132,9 +155,7 @@ struct ApplicationScopeTests {
                 change.finish()
             }
 
-            var events: [AccountScope.ActivityEvent] = []
-            let subscription = account.observeActivity { events.append($0) }
-            defer { subscription.cancel() }
+            var events = account.activityCompletions().makeAsyncIterator()
 
             let command = Task {
                 try await account.runActivity {
@@ -153,17 +174,17 @@ struct ApplicationScopeTests {
                 try await account.runActivity { 99 }
             }
             await clock.advance(by: .seconds(1))
-            #expect(events.isEmpty)
+            #expect(account.completionRevision == 0)
             #expect(account.activity == .running)
 
             await clock.advance(by: .seconds(1))
             #expect(try await command.value == 42)
             #expect(account.activity == .idle)
-            #expect(events == [.completed])
+            #expect(await events.next() == 1)
 
-            let lateSubscription = account.observeActivity { events.append($0) }
-            #expect(events == [.completed])
-            lateSubscription.cancel()
+            var late = account.activityCompletions().makeAsyncIterator()
+            try await application.setAccount(nil)
+            #expect(await late.next() == nil)
         }
         try await application.setAccount(nil)
     }

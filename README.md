@@ -6,6 +6,8 @@ Independent native clients for Apple, Android and Desktop. Apple and Android pro
 
 ---
 
+See the [shared communication and coordination architecture](ARCHITECTURE.md) for cross-platform behavior and ownership.
+
 ## Platform Projects
 
 | Platform | Technologies | Target Systems | Guide |

@@ -17,7 +17,15 @@ enum class LogLevel {
  * across parallel host JVM tests and guarantees non-sensitive operational sanitization.
  */
 fun interface RuntimeLogger {
-    fun log(level: LogLevel, tag: String, message: String)
+    fun write(level: LogLevel, tag: String, message: String)
+
+    fun log(level: LogLevel, tag: String, message: String) {
+        try {
+            write(level, tag, message)
+        } catch (_: Exception) {
+            // A failed diagnostic sink cannot own task failure or cleanup. Never log recursively.
+        }
+    }
 
     fun logInfo(tag: String, message: String) {
         log(LogLevel.INFO, tag, message)
@@ -33,7 +41,7 @@ fun interface RuntimeLogger {
 }
 
 object TimberRuntimeLogger : RuntimeLogger {
-    override fun log(level: LogLevel, tag: String, message: String) {
+    override fun write(level: LogLevel, tag: String, message: String) {
         val sanitized = DiagnosticSanitizer.sanitize(message)
         val tagged = Timber.tag(tag)
         when (level) {

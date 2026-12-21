@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -38,6 +39,41 @@ class ApplicationRuntimeTest {
         gitSha = "0000000000000000000000000000000000000000",
         milestone = "Test"
     )
+
+    @Test
+    fun failedSinkPreservesBoundedSnapshotAndSiblingWork() = runBlocking {
+        val runtime = ApplicationRuntime(
+            buildInfo = testBuildInfo(),
+            databaseFactory = BundledAccountDatabaseFactory(tempFolder.newFolder("db")),
+            logger = RuntimeLogger { _, _, _ -> error("sink unavailable") }
+        )
+        try {
+            val started = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val slow = async {
+                withTimeout(10_000) {
+                    runtime.isolatedFailures.first { failures ->
+                        started.complete(Unit)
+                        resume.await()
+                        failures.isNotEmpty()
+                    }
+                }
+            }
+            started.await()
+            repeat(25) { index ->
+                runtime.launchIndependentCapability("probe-$index") { error("failure") }.join()
+            }
+            val snapshot = runtime.isolatedFailures.first()
+            resume.complete(Unit)
+            assertEquals(snapshot, slow.await())
+            assertEquals((5..24).map { "probe-$it" }, snapshot.map { it.taskName })
+            val sibling = runtime.launchIndependentCapability("healthy") {}
+            sibling.join()
+            assertFalse(sibling.isCancelled)
+        } finally {
+            runtime.shutdown()
+        }
+    }
 
     @Test
     fun switchingAccountAwaitsOldTaskFinalizationBeforeClosingDbAndDi() = runBlocking {

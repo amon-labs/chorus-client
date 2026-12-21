@@ -120,3 +120,21 @@ Musical synchronization requires distinguishing between UI frame rendering and a
 | **UI Presentation** | `ui/ChorusShellScreen.kt`<br>`ui/navigation/`<br>`ui/destinations/`<br>`ui/player/` | Navigation 3 shell, Now Playing screen, Mini Player. |
 | **Adaptive Layout** | `ui/adaptive/ChorusWindowPosture.kt` | Foldable hinge, tabletop posture, multi-window layout. |
 | **Diagnostics** | `runtime/RuntimeLogger.kt`<br>`runtime/DiagnosticSanitizer.kt` | Timber integration, diagnostic data sanitization. |
+
+## Communication and coordination
+
+Apply the [shared contracts](../ARCHITECTURE.md) using the existing
+`runtime/ApplicationRuntime.kt` and `AccountSession.kt` supervisors. Observe
+the current session and its lifetime, including when an account ID recurs.
+[StateFlow](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/-state-flow/)
+conflates equal values. Playback, time and diagnostic snapshots tolerate
+skipped emissions. The last 20 isolated failures form a bounded view.
+`runtime/RuntimeLogger.kt` contains sink exceptions on runtime, media and
+network logging paths. Keep sinks fast because calls remain synchronous.
+`ApplicationRuntimeTest.kt` stalls one reader while a sink fails and checks
+recovery from the current snapshot and independent task progress.
+
+`ui/navigation/ChorusRoutes.kt` uses a zero-replay SharedFlow with one extra
+slot for reselection. The shell can miss hints while absent or busy. A full
+buffer can reject tryEmit for everyone. Keep this local to optional UI effects.
+Use a state owner or explicit command result for required outcomes.

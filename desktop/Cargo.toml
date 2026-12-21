@@ -1,13 +1,13 @@
 [package]
 name = "chorus-desktop"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
 publish = false
 
 [package.metadata.chorus]
-milestone = "Desktop Bootstrap I — Technology Admission and Engineering Foundation"
+milestone = "Scoped Work Coordination"
 
 [dependencies]
 gpui-kit = "=1.1.0"

@@ -25,15 +25,20 @@ Shutdown proceeds in two coordinated stages. On application quit, GPUI gives reg
 
 ## Communication and coordination baseline
 
-Desktop implements the shared communication baseline with existing Tokio primitives.
+Apply the [shared contracts](../ARCHITECTURE.md) through `src/runtime.rs`.
+ApplicationTasks keeps the tracker and root token private. Give each independent
+interest a [child token](https://docs.rs/tokio-util/latest/tokio_util/sync/struct.CancellationToken.html#method.child_token).
+Cloning a child shares its cancellation domain. Use tracked spawn and observe
+cancellation explicitly. Closing TaskTracker permits further spawns, so stop
+admitting work at quit. Blocking plugin discovery may outlive its waiter.
+`tests/runtime.rs` checks sibling isolation, shutdown propagation and timeout.
 
-- State observations use `tokio::sync::watch` for single-value snapshots such as playback transport and connectivity status.
-- Event fan-out uses `tokio::sync::broadcast` with explicit lagged handling tailored to consumer recovery needs.
-- Producer-consumer pipelines use bounded `tokio::sync::mpsc` channels.
-- Request-response handoffs use `tokio::sync::oneshot` channels.
-- Asynchronous task coordination uses `tokio_util::sync::CancellationToken` for cooperative cancellation and `tokio_util::task::TaskTracker` for lifecycle tracking.
+No domain channels are installed. When a consumer arrives, consider Tokio
+watch for snapshots (release the borrow before awaiting), bounded mpsc for
+work and oneshot for replies. A broadcast receiver reporting Lagged must
+refresh required state or discard expired hints. Keep GPUI updates on the
+owning executor and revalidate window identity on return.
 
-Typed endpoints and bounded buffers ensure slow consumers remain isolated without unbounded memory growth.
 
 ## Observability and diagnostics
 

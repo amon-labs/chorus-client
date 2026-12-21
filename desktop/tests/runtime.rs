@@ -28,7 +28,7 @@ fn runtime_cancellation_propagates_on_shutdown() -> Result<(), Box<dyn std::erro
     let tasks = runtime.tasks();
     let observed_cancellation = Arc::new(AtomicBool::new(false));
     let observed_clone = observed_cancellation.clone();
-    let token = tasks.cancellation().clone();
+    let token = tasks.child_token();
 
     tasks.spawn(async move {
         tokio::select! {
@@ -70,5 +70,22 @@ fn media_initialization_is_idempotent() -> Result<(), Box<dyn std::error::Error>
     tasks.initialize_media();
     tasks.initialize_media();
     runtime.shutdown();
+    Ok(())
+}
+
+#[test]
+fn cancellation_flows_down_only() -> Result<(), Box<dyn std::error::Error>> {
+    let runtime = ApplicationRuntime::new()?;
+    let tasks = runtime.tasks();
+    let window = tasks.child_token();
+    let sibling = tasks.clone().child_token();
+    window.cancel();
+    assert!(!sibling.is_cancelled());
+    let later = tasks.child_token();
+    assert!(!later.is_cancelled());
+    runtime.shutdown();
+    assert!(sibling.is_cancelled());
+    assert!(later.is_cancelled());
+    assert!(tasks.child_token().is_cancelled());
     Ok(())
 }

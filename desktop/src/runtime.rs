@@ -57,12 +57,9 @@ impl ApplicationTasks {
         &self.handle
     }
 
-    pub fn cancellation(&self) -> &CancellationToken {
-        &self.cancellation
-    }
-
-    pub fn tracker(&self) -> &TaskTracker {
-        &self.tracker
+    /// Consumer cancellation must never reach siblings or the process.
+    pub fn child_token(&self) -> CancellationToken {
+        self.cancellation.child_token()
     }
 
     pub fn spawn<F>(&self, future: F) -> tokio::task::JoinHandle<F::Output>
