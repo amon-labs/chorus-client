@@ -12,10 +12,17 @@
   "prHourlyLimit": 2,
   "prConcurrentLimit": 6,
   "lockFileMaintenance": {
-    "enabled": true,
-    "schedule": [
-      "on the first day of the month"
-    ]
+    "enabled": false
+  },
+  "cargo": {
+    "minimumReleaseAgePackageManagerSync": true,
+    "lockFileMaintenance": {
+      "enabled": true,
+      "schedule": [
+        "on the first day of the month"
+      ],
+      "minimumReleaseAge": "3 days"
+    }
   },
   "vulnerabilityAlerts": {
     "enabled": true,
