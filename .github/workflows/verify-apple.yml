@@ -54,13 +54,13 @@ jobs:
             while IFS= read -r -d '' path; do
               case "$path" in
                 .github/workflows/verify-apple.yml) apple=true; ui=true; ios=true ;;
-                AGENTS.md|README.md|.gitignore|.github/*template*|.github/workflows/*|android/*|desktop/*) ;;
-                apple/*.md) ;;
+                AGENTS.md|README.md|ARCHITECTURE.md|CONTRIBUTING.md|LICENSE|NOTICE|.gitignore|renovate.json|.github/*template*|.github/workflows/*|docs/*|android/*|desktop/*) ;;
+                apple/*.md|apple/**/*.md) ;;
                 apple/ChorusTests/*) apple=true ;;
                 apple/ChorusUITests/*|apple/bin/test-ui) apple=true; ui=true ;;
                 apple/Chorus/Data/*|apple/Chorus/Resources/*) apple=true; ios=true ;;
                 apple/*) apple=true; ui=true; ios=true ;;
-                *) ;;
+                *) apple=true; ui=true; ios=true ;;
               esac
             done < "$RUNNER_TEMP/changed-files"
           fi

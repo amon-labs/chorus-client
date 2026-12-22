@@ -1,0 +1,267 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "automerge": false,
+  "minimumReleaseAge": "5 days",
+  "minimumReleaseAgeBehaviour": "timestamp-required",
+  "prHourlyLimit": 2,
+  "prConcurrentLimit": 6,
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "minimumReleaseAge": null,
+    "labels": [
+      "dependencies",
+      "security"
+    ]
+  },
+  "enabledManagers": [
+    "swift",
+    "custom.regex",
+    "gradle",
+    "gradle-wrapper",
+    "cargo",
+    "rust-toolchain",
+    "github-actions"
+  ],
+  "customManagers": [
+    {
+      "description": "Track exactVersion SwiftPM package pins inside Xcode project.pbxproj (Package.resolved must be refreshed with Xcode/xcodebuild when updating)",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^apple\\/Chorus\\.xcodeproj\\/project\\.pbxproj$/"
+      ],
+      "matchStrings": [
+        "repositoryURL = \"https://github\\.com/(?<depName>[^/\"]+/[^/\"]+?)(?:\\.git)?\";\\s*requirement = \\{\\s*kind = exactVersion;\\s*version = (?<currentValue>[^;\\s]+);\\s*\\};"
+      ],
+      "datasourceTemplate": "github-tags"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Initial release-age cooldown for patch updates",
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Initial release-age cooldown for minor updates",
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "minimumReleaseAge": "5 days"
+    },
+    {
+      "description": "Initial release-age cooldown for major updates",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "minimumReleaseAge": "7 days",
+      "addLabels": [
+        "needs-review",
+        "major"
+      ]
+    },
+    {
+      "description": "0.x minor updates may contain breaking changes and require separate review",
+      "matchCurrentVersion": "/^0\\./",
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "addLabels": [
+        "needs-review"
+      ]
+    },
+    {
+      "description": "Apple Xcode 26.3 (Swift 6.2.4) compatibility hold: swift-dependencies 1.17.1+ requires swift-tools-version 6.4",
+      "matchPackageNames": [
+        "pointfreeco/swift-dependencies",
+        "https://github.com/pointfreeco/swift-dependencies",
+        "https://github.com/pointfreeco/swift-dependencies.git"
+      ],
+      "allowedVersions": "<=1.17.0"
+    },
+    {
+      "description": "Apple Xcode 26.3 (Swift 6.2.4) compatibility hold: swift-clocks 1.1.1+ requires swift-tools-version 6.4",
+      "matchPackageNames": [
+        "pointfreeco/swift-clocks",
+        "https://github.com/pointfreeco/swift-clocks",
+        "https://github.com/pointfreeco/swift-clocks.git"
+      ],
+      "allowedVersions": "<=1.1.0"
+    },
+    {
+      "description": "Apple Xcode 26.3 (Swift 6.2.4) compatibility hold: combine-schedulers 1.2.1+ requires swift-tools-version 6.4",
+      "matchPackageNames": [
+        "pointfreeco/combine-schedulers",
+        "https://github.com/pointfreeco/combine-schedulers",
+        "https://github.com/pointfreeco/combine-schedulers.git"
+      ],
+      "allowedVersions": "<=1.2.0"
+    },
+    {
+      "description": "Apple Xcode 26.3 (Swift 6.2.4) compatibility hold: xctest-dynamic-overlay 1.13.0+ requires swift-tools-version 6.4",
+      "matchPackageNames": [
+        "pointfreeco/xctest-dynamic-overlay",
+        "https://github.com/pointfreeco/xctest-dynamic-overlay",
+        "https://github.com/pointfreeco/xctest-dynamic-overlay.git"
+      ],
+      "allowedVersions": "<=1.11.0"
+    },
+    {
+      "description": "Group Point-Free Swift packages together",
+      "groupName": "apple-pointfreeco",
+      "matchPackageNames": [
+        "/^pointfreeco\\//",
+        "/^https:\\/\\/github\\.com\\/pointfreeco\\//"
+      ]
+    },
+    {
+      "description": "SwiftPM exactVersion updates in project.pbxproj require refreshing Package.resolved and Xcode 26.3 verification",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "addLabels": [
+        "needs-review",
+        "apple-spm"
+      ]
+    },
+    {
+      "description": "Group Android coupled toolchain dependencies for coordinated compatibility review",
+      "groupName": "android-toolchain",
+      "matchManagers": [
+        "gradle",
+        "gradle-wrapper"
+      ],
+      "matchPackageNames": [
+        "gradle",
+        "com.android.application",
+        "com.google.devtools.ksp",
+        "io.insert-koin.compiler.plugin",
+        "/^org\\.jetbrains\\.kotlin\\./"
+      ],
+      "addLabels": [
+        "needs-review",
+        "toolchain"
+      ]
+    },
+    {
+      "description": "Group Android Compose, Material 3 Adaptive, and Navigation 3",
+      "groupName": "android-compose",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "/^androidx\\.compose/",
+        "/^androidx\\.navigation3:/",
+        "androidx.activity:activity-compose"
+      ]
+    },
+    {
+      "description": "Group AndroidX Lifecycle",
+      "groupName": "android-lifecycle",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "/^androidx\\.lifecycle:/"
+      ]
+    },
+    {
+      "description": "Group Room 3 and SQLite",
+      "groupName": "android-room3-sqlite",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "androidx.room3",
+        "/^androidx\\.room3:/",
+        "/^androidx\\.sqlite:/"
+      ]
+    },
+    {
+      "description": "Group Media3 packages and require separate media-core review",
+      "groupName": "android-media3",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "/^androidx\\.media3:/"
+      ],
+      "addLabels": [
+        "needs-review",
+        "media-core"
+      ]
+    },
+    {
+      "description": "Group Ktor packages",
+      "groupName": "android-ktor",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "/^io\\.ktor:/"
+      ]
+    },
+    {
+      "description": "Group Koin runtime packages",
+      "groupName": "android-koin",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "/^io\\.insert-koin:/"
+      ]
+    },
+    {
+      "description": "Group Kotlinx libraries",
+      "groupName": "android-kotlinx",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "/^org\\.jetbrains\\.kotlinx:/"
+      ]
+    },
+    {
+      "description": "Desktop media-core and UI foundation packages require separate review",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchPackageNames": [
+        "gstreamer",
+        "gpui-kit",
+        "sqlx"
+      ],
+      "addLabels": [
+        "needs-review",
+        "media-core"
+      ]
+    },
+    {
+      "description": "Rust toolchain and MSRV updates require separate review",
+      "matchManagers": [
+        "rust-toolchain"
+      ],
+      "addLabels": [
+        "needs-review",
+        "toolchain"
+      ]
+    },
+    {
+      "description": "GitHub Actions updates require separate review",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "addLabels": [
+        "needs-review",
+        "infra"
+      ]
+    }
+  ]
+}

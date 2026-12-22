@@ -10,7 +10,20 @@ This document covers toolchain specifications, package dependencies, daily engin
 - **CI Pipeline**: Xcode 27.3 (27C47, Swift 6.4) on arm64 `xcode-27` runners.
 - **Deployment Targets**: iOS 18.0+ and macOS 15.0+.
 - **Language Mode**: Swift 6 with strict concurrency (`SWIFT_STRICT_CONCURRENCY = complete`).
-- **Dependencies**: Pinned in `Chorus.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`. Local persistence uses native **SwiftData**.
+- **Dependencies**: Pinned in `Chorus.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` (with `exactVersion` requirements in `Chorus.xcodeproj/project.pbxproj`). Local persistence uses native **SwiftData**.
+
+### Xcode 26.3 Compatibility Holds
+
+To keep local builds working on Xcode 26.3 (Swift 6.2.4), the following SwiftPM dependencies are intentionally held below releases that raised `swift-tools-version` to `6.4` (enforced via `renovate.json`):
+
+| Package | Pinned Version | Current `swift-tools-version` | First Incompatible Release | Required `swift-tools-version` |
+| --- | --- | --- | --- | --- |
+| `pointfreeco/swift-dependencies` | `1.17.0` | `6.1` | `1.17.1` | `6.4` |
+| `pointfreeco/swift-clocks` | `1.1.0` | `6.0` | `1.1.1` | `6.4` |
+| `pointfreeco/combine-schedulers` | `1.2.0` | `6.1` | `1.2.1` | `6.4` |
+| `pointfreeco/xctest-dynamic-overlay` | `1.11.0` | `6.0` | `1.13.0` | `6.4` |
+
+Note: `apple/swift-async-algorithms` (`1.1.7` uses `swift-tools-version: 6.2`) and `pointfreeco/swift-concurrency-extras` (`1.4.3` uses `swift-tools-version: 6.0`) remain compatible with Xcode 26.3. Lift these holds only when the minimum local Xcode baseline moves to Xcode 27+ (Swift 6.4+).
 
 ---
 

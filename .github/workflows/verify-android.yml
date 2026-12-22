@@ -50,9 +50,10 @@ jobs:
             while IFS= read -r -d '' path; do
               case "$path" in
                 .github/workflows/verify-android.yml) android=true ;;
-                android/*.md) ;;
+                AGENTS.md|README.md|ARCHITECTURE.md|CONTRIBUTING.md|LICENSE|NOTICE|.gitignore|renovate.json|.github/*template*|.github/workflows/*|docs/*|apple/*|desktop/*) ;;
+                android/*.md|android/**/*.md) ;;
                 android/*) android=true ;;
-                *) ;;
+                *) android=true ;;
               esac
             done < "$RUNNER_TEMP/changed-files"
           fi
