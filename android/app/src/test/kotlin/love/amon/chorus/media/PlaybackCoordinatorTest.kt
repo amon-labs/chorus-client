@@ -128,8 +128,9 @@ class PlaybackCoordinatorTest {
 
     private fun awaitPlaybackState(player: Player, expectedState: Int, timeoutMs: Long = 30_000L) {
         val deadline = System.currentTimeMillis() + timeoutMs
+        val mainLooper = shadowOf(Looper.getMainLooper())
         while (System.currentTimeMillis() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
+            mainLooper.idle()
             if (player.playbackState == expectedState) return
             val error = player.playerError
             if (error != null) {
@@ -138,7 +139,8 @@ class PlaybackCoordinatorTest {
                     error
                 )
             }
-            Thread.sleep(20L)
+            mainLooper.idleFor(java.time.Duration.ofMillis(20))
+            Thread.sleep(5L)
         }
         if (player.playbackState == expectedState) return
         throw java.util.concurrent.TimeoutException(
