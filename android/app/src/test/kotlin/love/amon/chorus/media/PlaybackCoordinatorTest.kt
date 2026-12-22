@@ -4,11 +4,9 @@ import android.content.Context
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
-import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.test.utils.robolectric.RobolectricUtil
 import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -129,10 +127,22 @@ class PlaybackCoordinatorTest {
     }
 
     private fun awaitPlaybackState(player: Player, expectedState: Int, timeoutMs: Long = 30_000L) {
-        RobolectricUtil.runMainLooperUntil(
-            { player.playbackState == expectedState },
-            timeoutMs,
-            Clock.DEFAULT
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (player.playbackState == expectedState) return
+            val error = player.playerError
+            if (error != null) {
+                throw IllegalStateException(
+                    "Playback failed with error (${error.errorCodeName}): ${error.message}",
+                    error
+                )
+            }
+            Thread.sleep(20L)
+        }
+        if (player.playbackState == expectedState) return
+        throw java.util.concurrent.TimeoutException(
+            "Playback state did not become $expectedState within ${timeoutMs}ms (current state: ${player.playbackState}, error: ${player.playerError})"
         )
     }
 

@@ -37,6 +37,10 @@ impl ApplicationRuntime {
         self.tasks.clone()
     }
 
+    pub fn block_on<F: std::future::Future>(&self, future: F) -> F::Output {
+        self.runtime.block_on(future)
+    }
+
     pub fn shutdown(self) {
         self.tasks.cancellation.cancel();
         self.tasks.tracker.close();
@@ -53,24 +57,28 @@ impl ApplicationRuntime {
 }
 
 impl ApplicationTasks {
-    pub fn handle(&self) -> &Handle {
-        &self.handle
-    }
-
     /// Consumer cancellation must never reach siblings or the process.
     pub fn child_token(&self) -> CancellationToken {
         self.cancellation.child_token()
     }
 
-    pub fn spawn<F>(&self, future: F) -> tokio::task::JoinHandle<F::Output>
+    /// Spawns tracked work on the application runtime.
+    /// Returns `None` if the application is shutting down and no longer admitting work.
+    pub fn spawn<F>(&self, future: F) -> Option<tokio::task::JoinHandle<F::Output>>
     where
         F: std::future::Future + Send + 'static,
         F::Output: Send + 'static,
     {
-        self.tracker.spawn_on(future, &self.handle)
+        if self.cancellation.is_cancelled() || self.tracker.is_closed() {
+            return None;
+        }
+        Some(self.tracker.spawn_on(future, &self.handle))
     }
 
     pub fn initialize_media(&self) {
+        if self.cancellation.is_cancelled() || self.tracker.is_closed() {
+            return;
+        }
         if self
             .media_started
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)

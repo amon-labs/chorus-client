@@ -11,12 +11,14 @@ fn runtime_tracks_and_completes_spawned_tasks() -> Result<(), Box<dyn std::error
     let ran = Arc::new(AtomicBool::new(false));
     let ran_clone = ran.clone();
 
-    let handle = tasks.spawn(async move {
-        tokio::time::sleep(Duration::from_millis(20)).await;
-        ran_clone.store(true, Ordering::SeqCst);
-    });
+    let handle = tasks
+        .spawn(async move {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            ran_clone.store(true, Ordering::SeqCst);
+        })
+        .expect("task should be admitted");
 
-    tasks.handle().block_on(handle)?;
+    runtime.block_on(handle)?;
     assert!(ran.load(Ordering::SeqCst));
     runtime.shutdown();
     Ok(())
@@ -87,5 +89,17 @@ fn cancellation_flows_down_only() -> Result<(), Box<dyn std::error::Error>> {
     assert!(sibling.is_cancelled());
     assert!(later.is_cancelled());
     assert!(tasks.child_token().is_cancelled());
+    Ok(())
+}
+
+#[test]
+fn task_admission_closed_on_shutdown() -> Result<(), Box<dyn std::error::Error>> {
+    let runtime = ApplicationRuntime::new()?;
+    let tasks = runtime.tasks();
+    let admitted = tasks.spawn(async {});
+    assert!(admitted.is_some());
+    runtime.shutdown();
+    let rejected = tasks.spawn(async {});
+    assert!(rejected.is_none());
     Ok(())
 }

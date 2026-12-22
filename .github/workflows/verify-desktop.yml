@@ -128,6 +128,7 @@ jobs:
                 downloaded=true
                 break
               fi
+              rm -f "$package_path"
               backoff=$((attempt * 4))
               echo "Attempt $attempt failed for $package, retrying in ${backoff} seconds..."
               sleep "$backoff"

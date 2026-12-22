@@ -97,3 +97,12 @@ Link shared attempts to each demand. Count lag, recovery, cancellation and
 stalls with bounded labels. Exclude secrets, URLs and private content. Require
 redaction and user review for export. Test sink failure and measure slow sinks
 before adding an exporter. A synchronous sink still incurs its execution cost.
+
+**Decision Observability.** Significant coordination decisions, such as
+scheduling promotions, source hedging, recovery actions, and cache
+invalidation, should provide bounded structured diagnostics covering the
+relevant inputs, the chosen action, the reason, and the resulting outcome.
+Expose these decisions through owner snapshots or bounded sinks without
+blocking audio rendering or domain messaging. Diagnostic events must remain
+bounded in size, rate, and retention to prevent diagnostic pressure from
+degrading core coordination.

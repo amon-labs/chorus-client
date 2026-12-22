@@ -26,12 +26,15 @@ Shutdown proceeds in two coordinated stages. On application quit, GPUI gives reg
 ## Communication and coordination baseline
 
 Apply the [shared contracts](../ARCHITECTURE.md) through `src/runtime.rs`.
-ApplicationTasks keeps the tracker and root token private. Give each independent
-interest a [child token](https://docs.rs/tokio-util/latest/tokio_util/sync/struct.CancellationToken.html#method.child_token).
-Cloning a child shares its cancellation domain. Use tracked spawn and observe
-cancellation explicitly. Closing TaskTracker permits further spawns, so stop
-admitting work at quit. Blocking plugin discovery may outlive its waiter.
-`tests/runtime.rs` checks sibling isolation, shutdown propagation and timeout.
+ApplicationTasks manages task admission and cancellation without exposing the
+underlying Tokio Runtime or Handle. Give each independent interest a
+[child token](https://docs.rs/tokio-util/latest/tokio_util/sync/struct.CancellationToken.html#method.child_token).
+Cloning a child shares its cancellation domain. Spawned work is tracked during
+execution and rejected during quit once cancellation begins. Blocking plugin
+discovery may outlive its waiter. ApplicationRuntime owns process-level
+blocking and graceful shutdown.
+`tests/runtime.rs` checks sibling isolation, shutdown propagation, task
+admission boundaries, and shutdown timeout.
 
 No domain channels are installed. When a consumer arrives, consider Tokio
 watch for snapshots (release the borrow before awaiting), bounded mpsc for
