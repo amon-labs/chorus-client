@@ -140,9 +140,9 @@
       ],
       "matchPackageNames": [
         "gradle",
-        "com.android.application",
-        "com.google.devtools.ksp",
-        "io.insert-koin.compiler.plugin",
+        "com.android.application:com.android.application.gradle.plugin",
+        "com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin",
+        "io.insert-koin.compiler.plugin:io.insert-koin.compiler.plugin.gradle.plugin",
         "/^org\\.jetbrains\\.kotlin\\./"
       ],
       "addLabels": [
@@ -179,7 +179,7 @@
         "gradle"
       ],
       "matchPackageNames": [
-        "androidx.room3",
+        "androidx.room3:androidx.room3.gradle.plugin",
         "/^androidx\\.room3:/",
         "/^androidx\\.sqlite:/"
       ]
