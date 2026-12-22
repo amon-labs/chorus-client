@@ -1,4 +1,3 @@
-import Combine
 import CryptoKit
 import Foundation
 import Observation
@@ -31,17 +30,12 @@ final class AccountScope {
         case alreadyRunning
     }
 
-    nonisolated enum ActivityEvent: Sendable {
-        case completed
-    }
-
     let identity: Identity
     let resources: RenditionResourceStore
     private(set) var modelContainer: ModelContainer?
     private(set) var activity: ActivityState = .idle
 
     @ObservationIgnored private var cancelActivity: (@Sendable () -> Void)?
-    private let activityEvents = PassthroughSubject<ActivityEvent, Never>()
 
     init(identity: Identity, modelContainer: ModelContainer) {
         self.identity = identity
@@ -51,9 +45,22 @@ final class AccountScope {
             .appending(path: identity.directoryName, directoryHint: .isDirectory))
     }
 
-    /// Each subscription belongs to its consumer. Delivery is synchronous on MainActor.
-    func observeActivity(_ receive: @escaping @MainActor (ActivityEvent) -> Void) -> AnyCancellable {
-        activityEvents.sink(receiveValue: receive)
+    private(set) var completionRevision = 0
+    @ObservationIgnored private var observers: [UUID: AsyncStream<Int>.Continuation] = [:]
+
+    /// A wake-up hint only. Re-read current state on this scope before applying a change.
+    func activityCompletions() -> AsyncStream<Int> {
+        let (stream, continuation) = AsyncStream.makeStream(of: Int.self, bufferingPolicy: .bufferingNewest(1))
+        guard activity != .ended else {
+            continuation.finish()
+            return stream
+        }
+        let id = UUID()
+        observers[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { @MainActor in self?.observers[id] = nil }
+        }
+        return stream
     }
 
     /// Runs one account-bound activity. The operation prepares a result; scope validity
@@ -88,20 +95,22 @@ final class AccountScope {
         guard !task.isCancelled else { throw CancellationError() }
 
         let output = try result.get()
-        activityEvents.send(.completed)
-        // A synchronous observer can end the account.
-        guard activity != .ended else { throw CancellationError() }
+        completionRevision += 1
+        for observer in observers.values {
+            observer.yield(completionRevision)
+        }
         return output
     }
 
     /// Revokes scope access before the application releases this account's store.
     func end() {
         guard modelContainer != nil else { return }
-        ClientObservability.application.info("Account scope ended")
+        ClientObservability.record(.accountScopeEnded)
         modelContainer = nil
         activity = .ended
         cancelActivity?()
         cancelActivity = nil
-        activityEvents.send(completion: .finished)
+        for observer in observers.values { observer.finish() }
+        observers.removeAll()
     }
 }

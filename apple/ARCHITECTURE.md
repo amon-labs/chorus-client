@@ -92,8 +92,8 @@ To prevent race conditions between UI animation loops and audio hardware buffers
 
 ## 5. Observability & Diagnostics
 
-- **OSLog Subsystems**: Structured logging is provided by `ClientObservability` under `love.amon.chorus`.
-- **Signposts**: `OSSignposter` emits precision intervals for critical user interactions:
+- **Unified Logging**: `ClientObservability` delivers ordinary logs to `love.amon.Chorus` in the Application, Playback, and Resources categories. Producers submit a typed event and its occurrence timestamp synchronously to one process-owned `AsyncStream`. A single utility-priority consumer outside MainActor formats and writes entries. The FIFO retains up to 256 pending events plus the record in the sink. Atomic admission reserves the final 32 slots for notice and error, and discards new arrivals when their capacity is exhausted. Severity guides overload retention, while routine information about scheduling and recovery remains useful for diagnosis. `ClientObservability.logStatistics` exposes independently sampled capacity, pending reservations (including producers about to yield), drops by severity, returned sink calls and thrown sink failures across the process lifetime. Unified Logging's nonthrowing write API reports no downstream filtering, loss, persistence or sink errors, so a returned call only records local completion. Delivery is best effort, with no shutdown flush and no business result depending on telemetry delivery.
+- **Signposts**: `OSSignposter` emits precision intervals directly at measurement sites for critical user interactions:
   - Account activation and store initialization
   - Request-to-first-render audio latency
   - Seek latency and graph rebuild times
@@ -114,4 +114,24 @@ To prevent race conditions between UI animation loops and audio hardware buffers
 | **Storage** | `Data/AccountDatabase.swift` | SwiftData `ModelContainer` management and account isolation. |
 | **Resources** | `Resources/RenditionResourceStore.swift` | Transfer coalescing, SHA-256 verification, atomic caching. |
 | **Presentation** | `Presentation/ChorusScene.swift`<br>`Presentation/LocalPlaybackView.swift` | Multiplatform windowing, navigation split view, playback controls. |
-| **Diagnostics** | `Observability/ClientObservability.swift` | OSLog logging categories and OSSignposter instrumentation. |
+| **Diagnostics** | `Observability/ClientObservability.swift` | Bounded ordinary log delivery, OSLog categories and OSSignposter instrumentation. |
+
+## Communication and coordination
+
+Apply the [shared contracts](../ARCHITECTURE.md) at the MainActor boundary.
+`Application/AccountScope.swift` returns each command result directly and
+exposes current activity through Observation. The former synchronous Combine
+callback allowed a listener to re-enter account teardown during publication.
+Each call to `activityCompletions()` now registers one
+[AsyncStream](https://developer.apple.com/documentation/swift/asyncstream)
+with one newest revision, no initial replay and independent termination.
+Use one iterator per registration. Cancellation while awaiting ends that
+interest. A revision jump means read current state, never replay operations.
+Finishing can drain a buffered number. Check the active account instance and
+ended state before acting, even for the same account ID. No result payload
+crosses this channel. This isolates demand, but CPU work on MainActor still
+delays other UI work.
+
+`ChorusTests/ApplicationScopeTests.swift` exercises a stalled reader,
+cancellation, late subscription and replacement during non-cooperative work.
+`RenditionResourceStoreTests.swift` covers joining and integrity failures.

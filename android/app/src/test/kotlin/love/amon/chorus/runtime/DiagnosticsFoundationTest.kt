@@ -1,5 +1,18 @@
 package love.amon.chorus.runtime
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -39,6 +52,13 @@ class DiagnosticsFoundationTest {
     }
 
     @Test
+    fun sanitizerOmitsOversizedPartialCredential() {
+        val message = "failed token=" + "sensitive".repeat(1_000)
+
+        assertEquals("failed ...", DiagnosticSanitizer.sanitize(message))
+    }
+
+    @Test
     fun rateLimiterSuppressesBurstsReportsCountAndBoundsMemory() {
         val limiter = DiagnosticRateLimiter(windowNanos = 5_000L, maxKeys = 2)
 
@@ -56,10 +76,12 @@ class DiagnosticsFoundationTest {
 
     @Test
     fun timberRuntimeLoggerRoutesSanitizedMessagesThroughTimber() {
-        val captured = mutableListOf<Triple<Int, String?, String>>()
+        val captured = LinkedBlockingQueue<Triple<Int, String?, String>>()
         val testTree = object : Timber.Tree() {
             override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
-                captured += Triple(priority, tag, message)
+                if (tag == "ChorusTest") {
+                    captured.offer(Triple(priority, tag, message))
+                }
             }
         }
         Timber.plant(testTree)
@@ -68,14 +90,163 @@ class DiagnosticsFoundationTest {
                 tag = "ChorusTest",
                 message = "failed https://secret.example/audio?token=supersecret"
             )
-            assertEquals(1, captured.size)
-            val (_, tag, message) = captured.single()
+            val (_, tag, message) = checkNotNull(captured.poll(5, TimeUnit.SECONDS))
             assertEquals("ChorusTest", tag)
             assertFalse(message.contains("supersecret"))
             assertFalse(message.contains("secret.example"))
             assertTrue(message.contains("[REDACTED_URL]"))
+            assertTrue(message.startsWith("occurredAtMs="))
         } finally {
             Timber.uproot(testTree)
+        }
+    }
+
+    @Test
+    fun bufferedLoggerReservesHighSeverityCapacityAndRecoversAfterFailedWrite() = runBlocking {
+        val workerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val entered = CompletableDeferred<Unit>()
+        val releaseSink = CountDownLatch(1)
+        val drained = CompletableDeferred<Unit>()
+        val recovered = CompletableDeferred<Unit>()
+        val captured = mutableListOf<RuntimeLogRecord>()
+        val logger = BufferedRuntimeLogger(workerScope) { record ->
+            if (record.message == "stall") {
+                entered.complete(Unit)
+                check(releaseSink.await(10, TimeUnit.SECONDS))
+                error("sink failed")
+            }
+            captured += record
+            if (record.message == "error-16") drained.complete(Unit)
+            if (record.message == "recovered") recovered.complete(Unit)
+        }
+        try {
+            logger.logInfo("ChorusTest", "stall")
+            withTimeout(5_000) { entered.await() }
+
+            val before = System.currentTimeMillis()
+            withTimeout(5_000) {
+                withContext(Dispatchers.Default) {
+                    logger.log(
+                        LogLevel.DEBUG,
+                        "token=secret-tag " + "x".repeat(100),
+                        "Bearer secret-message " + "x".repeat(500)
+                    )
+                    for (index in 2..112) {
+                        logger.log(LogLevel.DEBUG, "ChorusTest", "debug-$index")
+                    }
+                    for (index in 1..112) logger.logInfo("ChorusTest", "info-$index")
+                    repeat(5) { logger.log(LogLevel.DEBUG, "ChorusTest", "dropped") }
+                    repeat(7) { logger.logInfo("ChorusTest", "dropped") }
+                }
+            }
+            val after = System.currentTimeMillis()
+            val lowPressure = logger.snapshot()
+            assertEquals(256, lowPressure.capacity)
+            assertEquals(32, lowPressure.highSeverityReserve)
+            assertEquals(224, lowPressure.pendingCount)
+            assertEquals(0L, lowPressure.successfulWrites)
+            assertEquals(0L, lowPressure.failedWrites)
+
+            withTimeout(5_000) {
+                withContext(Dispatchers.Default) {
+                    for (index in 1..16) logger.logWarn("ChorusTest", "warn-$index")
+                    for (index in 1..16) logger.logError("ChorusTest", "error-$index")
+                    repeat(11) { logger.logWarn("ChorusTest", "dropped") }
+                    repeat(13) { logger.logError("ChorusTest", "dropped") }
+                }
+            }
+            val fullPressure = logger.snapshot()
+            assertEquals(256, fullPressure.pendingCount)
+            assertEquals(0L, fullPressure.successfulWrites)
+            assertEquals(0L, fullPressure.failedWrites)
+            val expectedDrops = mapOf(
+                LogLevel.DEBUG to 5L,
+                LogLevel.INFO to 7L,
+                LogLevel.WARN to 11L,
+                LogLevel.ERROR to 13L
+            )
+            assertEquals(expectedDrops, fullPressure.droppedByLevel)
+
+            releaseSink.countDown()
+            withTimeout(5_000) { drained.await() }
+            logger.logInfo("ChorusTest", "recovered")
+            withTimeout(5_000) { recovered.await() }
+            withTimeout(5_000) {
+                while (logger.snapshot().successfulWrites != 257L) delay(1)
+            }
+
+            val final = logger.snapshot()
+            assertEquals(0, final.pendingCount)
+            assertEquals(1L, final.failedWrites)
+            assertEquals(expectedDrops, final.droppedByLevel)
+            val first = captured.first()
+            assertTrue(first.occurredAtMillis in before..after)
+            assertEquals(LogLevel.DEBUG, first.level)
+            assertEquals(64, first.tag.length)
+            assertEquals(DiagnosticSanitizer.MAX_MESSAGE_LENGTH, first.message.length)
+            assertFalse(first.tag.contains("secret-tag"))
+            assertFalse(first.message.contains("secret-message"))
+            assertEquals(
+                (2..112).map { "debug-$it" } + (1..112).map { "info-$it" } +
+                    (1..16).map { "warn-$it" } + (1..16).map { "error-$it" } + "recovered",
+                captured.drop(1).map { it.message }
+            )
+        } finally {
+            releaseSink.countDown()
+            workerScope.cancel()
+        }
+    }
+
+    @Test
+    fun concurrentProducersCannotExceedSeverityReserveOrTotalCapacity() = runBlocking {
+        val workerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val entered = CompletableDeferred<Unit>()
+        val releaseSink = CountDownLatch(1)
+        val captured = mutableListOf<LogLevel>()
+        val logger = BufferedRuntimeLogger(workerScope) { record ->
+            if (record.message == "stall") {
+                entered.complete(Unit)
+                check(releaseSink.await(10, TimeUnit.SECONDS))
+            } else {
+                captured += record.level
+            }
+        }
+        try {
+            logger.logInfo("ChorusTest", "stall")
+            withTimeout(5_000) { entered.await() }
+            withTimeout(5_000) {
+                val producers = listOf(LogLevel.DEBUG, LogLevel.INFO).map { level ->
+                    async(Dispatchers.Default) {
+                        repeat(256) { logger.log(level, "ChorusTest", "low") }
+                    }
+                }
+                producers.forEach { it.await() }
+            }
+            assertEquals(224, logger.snapshot().pendingCount)
+            withTimeout(5_000) {
+                val producers = listOf(LogLevel.WARN, LogLevel.ERROR).map { level ->
+                    async(Dispatchers.Default) {
+                        repeat(256) { logger.log(level, "ChorusTest", "high") }
+                    }
+                }
+                producers.forEach { it.await() }
+            }
+            assertEquals(256, logger.snapshot().pendingCount)
+            releaseSink.countDown()
+            withTimeout(5_000) {
+                while (logger.snapshot().successfulWrites != 257L) delay(1)
+            }
+            val final = logger.snapshot()
+            assertEquals(0, final.pendingCount)
+            assertEquals(0L, final.failedWrites)
+            for (level in LogLevel.entries) {
+                assertEquals(256L, captured.count { it == level } + final.droppedByLevel.getValue(level))
+            }
+            assertEquals(224, captured.count { it == LogLevel.DEBUG || it == LogLevel.INFO })
+            assertEquals(32, captured.count { it == LogLevel.WARN || it == LogLevel.ERROR })
+        } finally {
+            releaseSink.countDown()
+            workerScope.cancel()
         }
     }
 }

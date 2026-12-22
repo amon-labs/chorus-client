@@ -120,3 +120,38 @@ Musical synchronization requires distinguishing between UI frame rendering and a
 | **UI Presentation** | `ui/ChorusShellScreen.kt`<br>`ui/navigation/`<br>`ui/destinations/`<br>`ui/player/` | Navigation 3 shell, Now Playing screen, Mini Player. |
 | **Adaptive Layout** | `ui/adaptive/ChorusWindowPosture.kt` | Foldable hinge, tabletop posture, multi-window layout. |
 | **Diagnostics** | `runtime/RuntimeLogger.kt`<br>`runtime/DiagnosticSanitizer.kt` | Timber integration, diagnostic data sanitization. |
+
+## Communication and coordination
+
+Apply the [shared contracts](../ARCHITECTURE.md) using the existing
+`runtime/ApplicationRuntime.kt` and `AccountSession.kt` supervisors. Observe
+the current session and its lifetime, including when an account ID recurs.
+[StateFlow](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/-state-flow/)
+conflates equal values. Playback, time and diagnostic snapshots tolerate
+skipped emissions. The last 20 isolated failures form a bounded view.
+`runtime/RuntimeLogger.kt` queues runtime, media and network log records
+for one process-owned IO coroutine delivering to Timber. Producers capture
+occurrence time, sanitize at most 4,096 characters of input per field, and
+retain up to 64 characters of tag and 256 of message. The channel holds 256
+pending records plus the in-flight write. Non-blocking admission permits
+reserve 32 of those pending slots for WARN/ERROR, preserving a single FIFO
+while DEBUG/INFO share up to 224 slots. All levels drop incoming records when
+their capacity is exhausted. Severity guides overload admission, while ordinary
+INFO decisions about recovery or scheduling can still provide valuable context.
+`trySend` never waits for the sink. `TimberRuntimeLogger.snapshot()` samples
+pending reservations (excluding the in-flight write), capacity, drops by
+level, successful sink returns and failed writes independently of Timber.
+The counters describe local admission and calls to Timber. Native filtering
+(including logging disabled when no tree is planted), downstream delivery,
+and downstream losses are outside these counters. A returned call does not
+establish Logcat retention. Account and runtime teardown never await delivery.
+Android termination can lose queued records, and Logcat owns its retention.
+`ApplicationRuntimeTest.kt` checks snapshot recovery, independent task progress
+and teardown with a stalled sink. `DiagnosticsFoundationTest.kt` checks
+bounded severity-aware admission under stalled and concurrent producers,
+counter accuracy, sanitization, occurrence time and recovery after a write fails.
+
+`ui/navigation/ChorusRoutes.kt` uses a zero-replay SharedFlow with one extra
+slot for reselection. The shell can miss hints while absent or busy. A full
+buffer can reject tryEmit for everyone. Keep this local to optional UI effects.
+Use a state owner or explicit command result for required outcomes.

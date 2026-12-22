@@ -21,25 +21,54 @@ The window uses Kit's system appearance and styled components. Shared applicatio
 
 The initial single-window shell uses an explicit quit action and exits when its final window closes. Background playback will use an application-level decision about last-window closure once that capability arrives.
 
-Shutdown proceeds in two coordinated stages. On application quit, GPUI gives registered observers up to 200 ms to perform cleanup. The runtime signals task cancellation and closes the task tracker, initiating cooperative task drainage. Once the platform event loop terminates, the process runtime waits up to one second for tracked tasks to complete, logs the outcome, and shuts down the Tokio threadpool. GStreamer plugin discovery runs on a blocking thread pool and cooperative tasks observe cancellation. Operations requiring durable cleanup must complete an explicit shutdown flow before triggering application quit.
+Shutdown proceeds in two coordinated stages. On application quit, GPUI gives registered observers up to 200 ms to perform cleanup. The runtime closes admission and the tracker, then signals cancellation, initiating cooperative task drainage. Once the platform event loop terminates, the process runtime waits up to one second for tracked tasks to complete, logs the outcome, and shuts down the Tokio threadpool. GStreamer plugin discovery runs on a blocking thread pool and cooperative tasks observe cancellation. Operations requiring durable cleanup must complete an explicit shutdown flow before triggering application quit.
 
 ## Communication and coordination baseline
 
-Desktop implements the shared communication baseline with existing Tokio primitives.
+Apply the [shared contracts](../ARCHITECTURE.md) through `src/runtime.rs`.
+ApplicationTasks manages task admission and cancellation without exposing the
+underlying Tokio Runtime or Handle. Give each independent interest a
+[child token](https://docs.rs/tokio-util/latest/tokio_util/sync/struct.CancellationToken.html#method.child_token).
+Cloning a child shares its cancellation domain. One short mutex serializes
+ordinary and once-only media registration with closure by GPUI quit or runtime
+shutdown. Work registered first is tracked. Closure rejects every later
+registration, even before cancellation reaches children. Both exit paths
+release the mutex before closing the tracker, cancelling or waiting. Blocking plugin
+discovery may outlive its waiter. ApplicationRuntime owns process-level
+blocking and graceful shutdown.
+`tests/runtime.rs` checks sibling isolation, shutdown propagation, task
+admission boundaries, and shutdown timeout.
 
-- State observations use `tokio::sync::watch` for single-value snapshots such as playback transport and connectivity status.
-- Event fan-out uses `tokio::sync::broadcast` with explicit lagged handling tailored to consumer recovery needs.
-- Producer-consumer pipelines use bounded `tokio::sync::mpsc` channels.
-- Request-response handoffs use `tokio::sync::oneshot` channels.
-- Asynchronous task coordination uses `tokio_util::sync::CancellationToken` for cooperative cancellation and `tokio_util::task::TaskTracker` for lifecycle tracking.
+No domain channels are installed. When a consumer arrives, consider Tokio
+watch for snapshots (release the borrow before awaiting), bounded mpsc for
+work and oneshot for replies. A broadcast receiver reporting Lagged must
+refresh required state or discard expired hints. Keep GPUI updates on the
+owning executor and revalidate window identity on return.
 
-Typed endpoints and bounded buffers ensure slow consumers remain isolated without unbounded memory growth.
 
 ## Observability and diagnostics
 
-Structured logging uses the `tracing` framework with `tracing-subscriber` and `EnvFilter`. Diagnostic events carry contextual fields such as version, commit, and error descriptions.
+`src/diagnostics.rs` keeps `EnvFilter` and formats the timestamp, span context
+and fields on the emitting thread. Use small public fields such as build version
+and native error codes. Avoid arbitrary error text and expensive Debug values.
+The 4 KiB limit applies after formatting, so it bounds retained records but
+cannot bound a third-party formatter's execution time or temporary allocation.
 
-Diagnostic collection remains independent of presentation and real-time audio threads. Hot execution paths avoid synchronous I/O, heavy allocations, and blocking locks. Loggers redact credentials, tokens, and private user identifiers.
+[tracing-appender](https://docs.rs/tracing-appender/latest/tracing_appender/non_blocking/)
+batches stdout writes on its worker. EnvFilter suppresses disabled events
+before formatting. Its rules alone cannot protect a shared queue during a
+burst. MakeWriter reads tracing metadata and reserves a slot atomically
+before submission. TRACE through INFO stop at 224 pending, WARN and ERROR
+at 256. One FIFO preserves order and avoids competing stdout workers.
+
+The executable owns `Diagnostics`. Its `snapshot()` includes pending
+reservations up to dequeue, excluding the in-flight write. Oversized lines
+are a subset of drops by level. The appender exposes only aggregate internal
+loss, tracked separately. A disconnected worker can leave outstanding
+reservations until exit. Write returns, write errors and flush errors are
+observable. Filtering and downstream retention are uncounted. After runtime shutdown
+the executable allows 250 ms for the worker guard, including its own timeout
+diagnostic, then exits even if stdout remains blocked.
 
 ## Account, persistence and media boundaries
 

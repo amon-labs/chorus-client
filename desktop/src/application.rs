@@ -85,8 +85,8 @@ pub fn run(tasks: ApplicationTasks) {
                 cx.new(|_| Workspace)
             });
             cx.spawn(async move |cx| {
-                if let Err(error) = window.await {
-                    tracing::error!(%error, "Failed to open the Desktop workspace");
+                if window.await.is_err() {
+                    tracing::error!("Failed to open the Desktop workspace");
                     cx.update(|cx| cx.quit());
                 }
             })

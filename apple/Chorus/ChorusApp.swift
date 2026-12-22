@@ -6,7 +6,7 @@ struct ChorusApp: App {
     @State private var application = ApplicationScope()
 
     init() {
-        ClientObservability.application.info("Application started")
+        ClientObservability.record(.applicationStarted)
         #if canImport(MetricKit)
         if #available(iOS 13.0, macOS 12.0, *) { MetricKitLifecycle.shared.start() }
         #endif

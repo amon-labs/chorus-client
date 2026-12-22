@@ -67,12 +67,12 @@ final class Playback {
             engine.connect(music, to: engine.mainMixerNode, format: opened.processingFormat)
             state = .ready
             observeOutput()
-            ClientObservability.playback.info("Playback resource prepared")
+            ClientObservability.record(.playbackResourcePrepared)
             #if os(iOS)
             installRemoteControls()
             #endif
         } catch {
-            ClientObservability.playback.error("Playback resource preparation failed")
+            ClientObservability.record(.playbackResourcePreparationFailed)
             if scoped { url.stopAccessingSecurityScopedResource() }
             throw error
         }
@@ -81,7 +81,7 @@ final class Playback {
     func play() throws {
         guard let file, state != .playing else { return }
         pendingPlayIntent = nil
-        endFirstRenderInterval(outcome: "superseded")
+        endFirstRenderInterval(outcome: .superseded)
         firstRenderInterval = ClientObservability.signposter.beginInterval("Playback request to first render proxy", id: ClientObservability.signposter.makeSignpostID())
         if state == .finished {
             requestedPosition = 0
@@ -98,10 +98,10 @@ final class Playback {
             state = .playing
             startRenderSampling()
             publishNowPlaying()
-            ClientObservability.playback.info("Playback started; awaiting first valid render proxy anchor")
+            ClientObservability.record(.playbackStarted)
         } catch {
-            endFirstRenderInterval(outcome: "failed")
-            ClientObservability.playback.error("Playback start failed")
+            endFirstRenderInterval(outcome: .failed)
+            ClientObservability.record(.playbackStartFailed)
             throw error
         }
     }
@@ -110,7 +110,7 @@ final class Playback {
         pendingPlayIntent = nil
         guard state == .playing else { return }
         sampleRenderPosition()
-        endFirstRenderInterval(outcome: "paused")
+        endFirstRenderInterval(outcome: .paused)
         stopRenderSampling()
         music.pause()
         state = .paused
@@ -121,7 +121,7 @@ final class Playback {
         guard let file, seconds.isFinite else { return }
         let interval = ClientObservability.signposter.beginInterval("Playback seek", id: ClientObservability.signposter.makeSignpostID())
         defer { ClientObservability.signposter.endInterval("Playback seek", interval) }
-        endFirstRenderInterval(outcome: "seek superseded request")
+        endFirstRenderInterval(outcome: .seekSuperseded)
         let clamped = min(max(0, seconds), duration)
         let shouldPlay = state == .playing
         requestedPosition = clamped
@@ -137,11 +137,11 @@ final class Playback {
             state = .paused
         }
         publishNowPlaying()
-        ClientObservability.playback.info("Seek scheduled")
+        ClientObservability.record(.seekScheduled)
     }
 
     func stop() {
-        endFirstRenderInterval(outcome: "cancelled")
+        endFirstRenderInterval(outcome: .cancelled)
         pendingPlayIntent = nil
         stopRenderSampling()
         #if os(iOS)
@@ -195,8 +195,8 @@ final class Playback {
                 self.stopRenderSampling()
                 self.lastRenderedPosition = self.duration
                 self.state = .finished
-                ClientObservability.playback.info("Playback render proxy reached end of scheduled media")
-                self.endFirstRenderInterval(outcome: "completed before first anchor")
+                ClientObservability.record(.playbackEnded)
+                self.endFirstRenderInterval(outcome: .completed)
                 self.publishNowPlaying()
             }
         }
@@ -215,7 +215,7 @@ final class Playback {
             guard notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
                     == AVAudioSession.InterruptionType.began.rawValue else { return }
             Task { @MainActor in
-                ClientObservability.playback.info("Audio session interrupted")
+                ClientObservability.record(.audioSessionInterrupted)
                 self?.outputChanged()
             }
         })
@@ -250,15 +250,15 @@ final class Playback {
     private func sampleRenderPosition() {
         if let anchor = renderAnchor() {
             lastRenderedPosition = anchor.mediaSeconds
-            endFirstRenderInterval(outcome: "first render proxy anchor observed")
+            endFirstRenderInterval(outcome: .anchorObserved)
         }
     }
 
-    private func endFirstRenderInterval(outcome: String) {
+    private func endFirstRenderInterval(outcome: ClientLogEvent.FirstRenderOutcome) {
         guard let interval = firstRenderInterval else { return }
         ClientObservability.signposter.endInterval("Playback request to first render proxy", interval)
         firstRenderInterval = nil
-        ClientObservability.playback.info("Playback first render proxy result: \(outcome, privacy: .public)")
+        ClientObservability.record(.firstRenderOutcome(outcome))
     }
 
     static func recoveryFrame(
@@ -275,7 +275,7 @@ final class Playback {
         let interval = ClientObservability.signposter.beginInterval("Playback output recovery", id: ClientObservability.signposter.makeSignpostID())
         defer { ClientObservability.signposter.endInterval("Playback output recovery", interval) }
         sampleRenderPosition()
-        endFirstRenderInterval(outcome: "output changed")
+        endFirstRenderInterval(outcome: .outputChanged)
         stopRenderSampling()
         let frame = Self.recoveryFrame(
             renderedPosition: lastRenderedPosition, scheduledFrame: startFrame,
@@ -286,7 +286,7 @@ final class Playback {
         prepare(frame: finished ? file.length : frame, file: file)
         state = finished ? .finished : .ready
         publishNowPlaying()
-        ClientObservability.playback.info("Output recovery completed; finished: \(finished, privacy: .public)")
+        ClientObservability.record(.outputRecoveryCompleted(finished: finished))
     }
 
     private func publishNowPlaying() {
