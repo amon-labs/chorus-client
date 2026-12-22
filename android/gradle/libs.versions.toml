@@ -3,7 +3,7 @@
 agp = "9.5.3"
 # Kotlin 2.4.20 is the latest stable release officially verified by koin-compiler-plugin 1.2.4
 # (Kotlin 2.5.0 currently requires koin-compiler-plugin 1.3.0-Beta1).
-kotlin = "2.4.20"
+kotlin = "2.5.0"
 ksp = "2.3.16"
 koin = "4.2.2"
 koinCompilerPlugin = "1.2.4"
