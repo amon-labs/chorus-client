@@ -95,8 +95,20 @@ autonomous. Never forward local messages automatically.
 Separate operation identity, trace, scope generation and timeline epoch.
 Link shared attempts to each demand. Count lag, recovery, cancellation and
 stalls with bounded labels. Exclude secrets, URLs and private content. Require
-redaction and user review for export. Test sink failure and measure slow sinks
-before adding an exporter. A synchronous sink still incurs its execution cost.
+redaction and user review for export.
+
+Capture occurrence time and safe operation context at the producer. Bound
+field sizes and formatting cost there. Ordinary coordination must never wait
+for a sink or for buffer space. Deliver asynchronously, cap queued records
+and retention, and count overload drops without recursively logging them.
+Isolate write failures from domain results, cleanup and subsequent records.
+Keep native timing probes at the measured boundary. Audio render callbacks
+must never enter the ordinary logging pipeline.
+
+Drain only within a fixed budget where the process owns an orderly exit.
+Termination can lose diagnostics. No correctness decision depends on delivery.
+Verify a stalled sink, saturation, and failure with controlled tests. Document
+which limits the client enforces and which remain platform-managed.
 
 **Decision Observability.** Significant coordination decisions, such as
 scheduling promotions, source hedging, recovery actions, and cache

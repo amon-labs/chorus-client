@@ -10,6 +10,7 @@ import java.util.LinkedHashMap
  */
 object DiagnosticSanitizer {
     const val MAX_MESSAGE_LENGTH: Int = 256
+    private const val MAX_RAW_LENGTH = 4_096
     private const val REDACTED = "[REDACTED]"
     private const val REDACTED_URL = "[REDACTED_URL]"
 
@@ -22,14 +23,21 @@ object DiagnosticSanitizer {
 
     fun sanitize(raw: String, maxLength: Int = MAX_MESSAGE_LENGTH): String {
         if (raw.isEmpty()) return raw
-        val redacted = raw
+        val truncated = raw.length > MAX_RAW_LENGTH
+        val bounded = if (truncated) {
+            // Omit the final token if it may contain an incomplete credential or URL.
+            raw.take(MAX_RAW_LENGTH).dropLastWhile { !it.isWhitespace() }
+        } else {
+            raw
+        }
+        val redacted = bounded
             .replace(bearerPattern, "Bearer $REDACTED")
             .replace(urlPattern, REDACTED_URL)
             .replace(jwtPattern, REDACTED)
             .replace(secretKeyValuePattern) { match -> "${match.groupValues[1]}=$REDACTED" }
             .replace('\n', ' ')
             .replace('\r', ' ')
-        return if (redacted.length <= maxLength) {
+        return if (!truncated && redacted.length <= maxLength) {
             redacted
         } else {
             redacted.take(maxLength.coerceAtLeast(3) - 3) + "..."

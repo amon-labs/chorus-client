@@ -63,12 +63,12 @@ final class ApplicationScope {
             } onCancel: {
                 task.cancel()
             }
-            ClientObservability.application.info("Account transition completed")
+            ClientObservability.record(.accountTransitionCompleted)
         } catch is CancellationError {
-            ClientObservability.application.info("Account transition cancelled")
+            ClientObservability.record(.accountTransitionCancelled)
             throw CancellationError()
         } catch {
-            ClientObservability.application.error("Account transition failed")
+            ClientObservability.record(.accountTransitionFailed)
             throw error
         }
     }

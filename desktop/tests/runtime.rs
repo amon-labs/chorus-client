@@ -103,3 +103,55 @@ fn task_admission_closed_on_shutdown() -> Result<(), Box<dyn std::error::Error>>
     assert!(rejected.is_none());
     Ok(())
 }
+
+#[test]
+fn shutdown_drains_racing_admissions_and_rejects_late_work() -> std::io::Result<()> {
+    let runtime = ApplicationRuntime::new()?;
+    let tasks = runtime.tasks();
+    let start = std::sync::Barrier::new(9);
+    let (closing, closed) = std::sync::mpsc::channel();
+    let (release, hold) = tokio::sync::oneshot::channel();
+    let token = tasks.child_token();
+    tasks
+        .spawn(async move {
+            token.cancelled().await;
+            closing.send(()).unwrap();
+            let _ = hold.await;
+        })
+        .unwrap();
+
+    std::thread::scope(|scope| {
+        let mut contenders = Vec::new();
+        for _ in 0..8 {
+            let tasks = tasks.clone();
+            let start = &start;
+            contenders.push(scope.spawn(move || {
+                let token = tasks.child_token();
+                let finished = Arc::new(AtomicBool::new(false));
+                let flag = finished.clone();
+                start.wait();
+                let admitted = tasks.spawn(async move {
+                    token.cancelled().await;
+                    flag.store(true, Ordering::Release);
+                });
+                (admitted.is_some(), finished)
+            }));
+        }
+        let start = &start;
+        let shutdown = scope.spawn(move || {
+            start.wait();
+            runtime.shutdown();
+        });
+        // An admitted task holds shutdown open while another caller tries to register.
+        closed.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(tasks.spawn(async {}).is_none());
+        tasks.initialize_media();
+        release.send(()).unwrap();
+        shutdown.join().unwrap();
+        for thread in contenders {
+            let (admitted, finished) = thread.join().unwrap();
+            assert_eq!(admitted, finished.load(Ordering::Acquire));
+        }
+    });
+    Ok(())
+}

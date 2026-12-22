@@ -92,8 +92,8 @@ To prevent race conditions between UI animation loops and audio hardware buffers
 
 ## 5. Observability & Diagnostics
 
-- **OSLog Subsystems**: Structured logging is provided by `ClientObservability` under `love.amon.chorus`.
-- **Signposts**: `OSSignposter` emits precision intervals for critical user interactions:
+- **Unified Logging**: `ClientObservability` delivers ordinary logs to `love.amon.Chorus` in the Application, Playback, and Resources categories. Producers submit a typed event and its occurrence timestamp synchronously to one process-owned `AsyncStream`. A single utility-priority consumer outside MainActor formats and writes entries. The stream retains up to 256 pending events, discards new arrivals on overload, and counts drops and sink failures for the process lifetime. Delivery is best effort, with no shutdown flush and no business result depending on telemetry delivery.
+- **Signposts**: `OSSignposter` emits precision intervals directly at measurement sites for critical user interactions:
   - Account activation and store initialization
   - Request-to-first-render audio latency
   - Seek latency and graph rebuild times
@@ -114,7 +114,7 @@ To prevent race conditions between UI animation loops and audio hardware buffers
 | **Storage** | `Data/AccountDatabase.swift` | SwiftData `ModelContainer` management and account isolation. |
 | **Resources** | `Resources/RenditionResourceStore.swift` | Transfer coalescing, SHA-256 verification, atomic caching. |
 | **Presentation** | `Presentation/ChorusScene.swift`<br>`Presentation/LocalPlaybackView.swift` | Multiplatform windowing, navigation split view, playback controls. |
-| **Diagnostics** | `Observability/ClientObservability.swift` | OSLog logging categories and OSSignposter instrumentation. |
+| **Diagnostics** | `Observability/ClientObservability.swift` | Bounded ordinary log delivery, OSLog categories and OSSignposter instrumentation. |
 
 ## Communication and coordination
 

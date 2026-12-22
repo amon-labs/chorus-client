@@ -129,10 +129,17 @@ the current session and its lifetime, including when an account ID recurs.
 [StateFlow](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/-state-flow/)
 conflates equal values. Playback, time and diagnostic snapshots tolerate
 skipped emissions. The last 20 isolated failures form a bounded view.
-`runtime/RuntimeLogger.kt` contains sink exceptions on runtime, media and
-network logging paths. Keep sinks fast because calls remain synchronous.
-`ApplicationRuntimeTest.kt` stalls one reader while a sink fails and checks
-recovery from the current snapshot and independent task progress.
+`runtime/RuntimeLogger.kt` queues runtime, media and network log records
+for one process-owned IO coroutine delivering to Timber. Producers capture
+occurrence time, sanitize at most 4,096 characters of input per field, and
+retain up to 64 characters of tag and 256 of message. The channel holds 256
+pending records plus the in-flight write. Producers use `trySend`, counting
+and dropping incoming records on overload. Write failures are counted and
+isolated per record. Account and runtime teardown never await delivery.
+Android termination can lose queued records, and Logcat owns its retention.
+`ApplicationRuntimeTest.kt` checks snapshot recovery, independent task progress
+and teardown with a stalled sink. `DiagnosticsFoundationTest.kt` checks
+bounded admission, sanitization, occurrence time and recovery after a write fails.
 
 `ui/navigation/ChorusRoutes.kt` uses a zero-replay SharedFlow with one extra
 slot for reselection. The shell can miss hints while absent or busy. A full

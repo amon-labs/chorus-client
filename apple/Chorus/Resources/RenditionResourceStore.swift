@@ -125,10 +125,10 @@ actor RenditionResourceStore {
             guard !closed else { throw ResourceError.closed }
             try Task.checkCancellation()
         } catch is CancellationError {
-            ClientObservability.resources.info("Rendition request cancelled before preparation")
+            ClientObservability.record(.renditionRequestCancelledBeforePreparation)
             throw CancellationError()
         } catch {
-            ClientObservability.resources.error("Rendition request rejected before preparation")
+            ClientObservability.record(.renditionRequestRejectedBeforePreparation)
             throw error
         }
 
@@ -136,7 +136,7 @@ actor RenditionResourceStore {
         let flight: Flight
         if let existing = flights[key] {
             flight = existing
-            ClientObservability.resources.debug("Rendition request joined in-flight transfer")
+            ClientObservability.record(.renditionRequestJoinedTransfer)
         } else {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let destination = fileURL(identity: identity, digest: expectedDigest)
@@ -149,22 +149,22 @@ actor RenditionResourceStore {
                     let validation = ClientObservability.signposter.beginInterval("Rendition cache integrity validation", id: ClientObservability.signposter.makeSignpostID())
                     if Self.matchesDigest(at: destination, expected: expectedDigest) {
                         ClientObservability.signposter.endInterval("Rendition cache integrity validation", validation)
-                        ClientObservability.resources.info("Rendition cache hit; integrity verified")
+                        ClientObservability.record(.renditionCacheHit)
                         return destination
                     }
                     ClientObservability.signposter.endInterval("Rendition cache integrity validation", validation)
-                    ClientObservability.resources.notice("Rendition cache entry failed integrity check")
+                    ClientObservability.record(.renditionCacheIntegrityFailed)
                     try Task.checkCancellation()
                     try FileManager.default.removeItem(at: destination)
                 }
-                ClientObservability.resources.info("Rendition cache miss; transfer started")
+                ClientObservability.record(.renditionCacheMiss)
                 let result: Download
                 do {
                     let transfer = ClientObservability.signposter.beginInterval("Rendition network transfer", id: ClientObservability.signposter.makeSignpostID())
                     defer { ClientObservability.signposter.endInterval("Rendition network transfer", transfer) }
                     result = try await download(request)
                 }
-                ClientObservability.resources.info("Rendition network transfer completed")
+                ClientObservability.record(.renditionTransferCompleted)
                 guard result.isHTTP else { throw ResourceError.nonHTTPResponse }
                 guard result.statusCode == 200 else { throw ResourceError.httpStatus(result.statusCode ?? -1) }
                 let valid: Bool
@@ -181,10 +181,10 @@ actor RenditionResourceStore {
                     valid = Data(hasher.finalize()) == expectedDigest.bytes
                 }
                 guard valid else {
-                    ClientObservability.resources.error("Rendition integrity validation failed")
+                    ClientObservability.record(.renditionIntegrityFailed)
                     throw ResourceError.digestMismatch
                 }
-                ClientObservability.resources.info("Rendition transfer integrity verified")
+                ClientObservability.record(.renditionIntegrityVerified)
                 try Task.checkCancellation()
                 // Temporary download and destination share the account directory's volume.
                 let staged = destination.deletingLastPathComponent().appending(path: UUID().uuidString + ".partial")
@@ -207,14 +207,14 @@ actor RenditionResourceStore {
             if flights[key]?.id == flight.id { flights[key] = nil }
             guard !closed else { throw ResourceError.closed }
             try Task.checkCancellation()
-            ClientObservability.resources.info("Rendition resource request completed")
+            ClientObservability.record(.renditionRequestCompleted)
             return result
         } catch {
             if flights[key]?.id == flight.id { flights[key] = nil }
             if error is CancellationError || Task.isCancelled {
-                ClientObservability.resources.info("Rendition resource request cancelled")
+                ClientObservability.record(.renditionRequestCancelled)
             } else {
-                ClientObservability.resources.error("Rendition resource request failed")
+                ClientObservability.record(.renditionRequestFailed)
             }
             throw error
         }

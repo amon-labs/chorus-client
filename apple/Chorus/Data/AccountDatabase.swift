@@ -33,13 +33,13 @@ nonisolated struct AccountDatabase: Sendable {
             )
             let container = try ModelContainer(for: schema, migrationPlan: migrationPlan, configurations: [configuration])
             try Task.checkCancellation()
-            ClientObservability.application.info("Account store opened")
+            ClientObservability.record(.accountStoreOpened)
             return container
         } catch is CancellationError {
-            ClientObservability.application.info("Account store open cancelled")
+            ClientObservability.record(.accountStoreOpenCancelled)
             throw CancellationError()
         } catch {
-            ClientObservability.application.error("Account store open failed")
+            ClientObservability.record(.accountStoreOpenFailed)
             throw error
         }
     }

@@ -1,6 +1,8 @@
 package love.amon.chorus.runtime
 
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
@@ -41,11 +43,19 @@ class ApplicationRuntimeTest {
     )
 
     @Test
-    fun failedSinkPreservesBoundedSnapshotAndSiblingWork() = runBlocking {
+    fun stalledSinkPreservesBoundedSnapshotAndSiblingWork() = runBlocking {
+        val workerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val sinkEntered = CompletableDeferred<Unit>()
+        val releaseSink = CountDownLatch(1)
+        val logger = BufferedRuntimeLogger(workerScope) {
+            sinkEntered.complete(Unit)
+            check(releaseSink.await(10, TimeUnit.SECONDS))
+            error("sink unavailable")
+        }
         val runtime = ApplicationRuntime(
             buildInfo = testBuildInfo(),
             databaseFactory = BundledAccountDatabaseFactory(tempFolder.newFolder("db")),
-            logger = RuntimeLogger { _, _, _ -> error("sink unavailable") }
+            logger = logger
         )
         try {
             val started = CompletableDeferred<Unit>()
@@ -60,17 +70,26 @@ class ApplicationRuntimeTest {
                 }
             }
             started.await()
-            repeat(25) { index ->
-                runtime.launchIndependentCapability("probe-$index") { error("failure") }.join()
+            withTimeout(5_000) {
+                runtime.launchIndependentCapability("probe-0") { error("failure") }.join()
+                sinkEntered.await()
+                for (index in 1..24) {
+                    runtime.launchIndependentCapability("probe-$index") { error("failure") }.join()
+                }
             }
             val snapshot = runtime.isolatedFailures.first()
             resume.complete(Unit)
             assertEquals(snapshot, slow.await())
             assertEquals((5..24).map { "probe-$it" }, snapshot.map { it.taskName })
             val sibling = runtime.launchIndependentCapability("healthy") {}
-            sibling.join()
+            withTimeout(5_000) { sibling.join() }
             assertFalse(sibling.isCancelled)
+            // Runtime teardown is independent of the process-owned diagnostic worker.
+            withTimeout(5_000) { runtime.shutdown() }
+            assertEquals(0L, logger.failedWriteCount)
         } finally {
+            releaseSink.countDown()
+            workerScope.cancel()
             runtime.shutdown()
         }
     }

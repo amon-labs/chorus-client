@@ -105,7 +105,7 @@ final class AccountScope {
     /// Revokes scope access before the application releases this account's store.
     func end() {
         guard modelContainer != nil else { return }
-        ClientObservability.application.info("Account scope ended")
+        ClientObservability.record(.accountScopeEnded)
         modelContainer = nil
         activity = .ended
         cancelActivity?()
