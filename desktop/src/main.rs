@@ -1,13 +1,11 @@
-mod diagnostics;
-
-use chorus_desktop::application;
 use chorus_desktop::runtime::ApplicationRuntime;
+use chorus_desktop::{application, diagnostics};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let runtime = ApplicationRuntime::new()?;
-    let flush_logs = diagnostics::init();
+    let logs = diagnostics::init();
     application::run(runtime.tasks());
     runtime.shutdown();
-    flush_logs();
+    logs.shutdown();
     Ok(())
 }

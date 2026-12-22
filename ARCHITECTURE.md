@@ -110,6 +110,20 @@ Termination can lose diagnostics. No correctness decision depends on delivery.
 Verify a stalled sink, saturation, and failure with controlled tests. Document
 which limits the client enforces and which remain platform-managed.
 
+**Overload and pressure.** Filter at the source where supported. Limit routine
+traffic so a DEBUG/INFO burst leaves room for warnings and errors. Preserve
+FIFO for admitted records and reject even severe arrivals at capacity. Never
+fall back to synchronous delivery. Severity describes the condition. A normal
+recovery or scheduling choice can still matter for diagnosis. Preserve its
+reason and outcome in the owner's bounded state when needed, without raising
+severity just to win admission.
+
+Expose capacity, pending work, admission losses by level and observable write
+results through a local snapshot readable while the sink is stalled. Keep
+labels fixed. Distinguish filtered events, rejected records, failed writes
+and successful sink returns. Downstream persistence and loss may be unknown.
+Concurrent counter samples need not form a transaction.
+
 **Decision Observability.** Significant coordination decisions, such as
 scheduling promotions, source hedging, recovery actions, and cache
 invalidation, should provide bounded structured diagnostics covering the

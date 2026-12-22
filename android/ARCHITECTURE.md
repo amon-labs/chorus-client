@@ -133,13 +133,23 @@ skipped emissions. The last 20 isolated failures form a bounded view.
 for one process-owned IO coroutine delivering to Timber. Producers capture
 occurrence time, sanitize at most 4,096 characters of input per field, and
 retain up to 64 characters of tag and 256 of message. The channel holds 256
-pending records plus the in-flight write. Producers use `trySend`, counting
-and dropping incoming records on overload. Write failures are counted and
-isolated per record. Account and runtime teardown never await delivery.
+pending records plus the in-flight write. Non-blocking admission permits
+reserve 32 of those pending slots for WARN/ERROR, preserving a single FIFO
+while DEBUG/INFO share up to 224 slots. All levels drop incoming records when
+their capacity is exhausted. Severity guides overload admission, while ordinary
+INFO decisions about recovery or scheduling can still provide valuable context.
+`trySend` never waits for the sink. `TimberRuntimeLogger.snapshot()` samples
+pending reservations (excluding the in-flight write), capacity, drops by
+level, successful sink returns and failed writes independently of Timber.
+The counters describe local admission and calls to Timber. Native filtering
+(including logging disabled when no tree is planted), downstream delivery,
+and downstream losses are outside these counters. A returned call does not
+establish Logcat retention. Account and runtime teardown never await delivery.
 Android termination can lose queued records, and Logcat owns its retention.
 `ApplicationRuntimeTest.kt` checks snapshot recovery, independent task progress
 and teardown with a stalled sink. `DiagnosticsFoundationTest.kt` checks
-bounded admission, sanitization, occurrence time and recovery after a write fails.
+bounded severity-aware admission under stalled and concurrent producers,
+counter accuracy, sanitization, occurrence time and recovery after a write fails.
 
 `ui/navigation/ChorusRoutes.kt` uses a zero-replay SharedFlow with one extra
 slot for reselection. The shell can miss hints while absent or busy. A full

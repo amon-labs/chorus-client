@@ -86,7 +86,7 @@ class ApplicationRuntimeTest {
             assertFalse(sibling.isCancelled)
             // Runtime teardown is independent of the process-owned diagnostic worker.
             withTimeout(5_000) { runtime.shutdown() }
-            assertEquals(0L, logger.failedWriteCount)
+            assertEquals(0L, logger.snapshot().failedWrites)
         } finally {
             releaseSink.countDown()
             workerScope.cancel()

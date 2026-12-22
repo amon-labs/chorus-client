@@ -55,10 +55,18 @@ The 4 KiB limit applies after formatting, so it bounds retained records but
 cannot bound a third-party formatter's execution time or temporary allocation.
 
 [tracing-appender](https://docs.rs/tracing-appender/latest/tracing_appender/non_blocking/)
-batches stdout writes on its worker. Its lossy queue holds 256 records.
-Oversized events and rejected enqueues are counted separately and reported
-best effort at exit. A failed write loses that record. The worker continues,
-and its enqueue counter cannot measure stdout failures. After runtime shutdown
+batches stdout writes on its worker. EnvFilter suppresses disabled events
+before formatting. Its rules alone cannot protect a shared queue during a
+burst. MakeWriter reads tracing metadata and reserves a slot atomically
+before submission. TRACE through INFO stop at 224 pending, WARN and ERROR
+at 256. One FIFO preserves order and avoids competing stdout workers.
+
+The executable owns `Diagnostics`. Its `snapshot()` includes pending
+reservations up to dequeue, excluding the in-flight write. Oversized lines
+are a subset of drops by level. The appender exposes only aggregate internal
+loss, tracked separately. A disconnected worker can leave outstanding
+reservations until exit. Write returns, write errors and flush errors are
+observable. Filtering and downstream retention are uncounted. After runtime shutdown
 the executable allows 250 ms for the worker guard, including its own timeout
 diagnostic, then exits even if stdout remains blocked.
 
