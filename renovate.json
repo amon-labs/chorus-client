@@ -11,6 +11,19 @@
   "minimumReleaseAgeBehaviour": "timestamp-required",
   "prHourlyLimit": 2,
   "prConcurrentLimit": 6,
+  "lockFileMaintenance": {
+    "enabled": false
+  },
+  "cargo": {
+    "minimumReleaseAgePackageManagerSync": true,
+    "lockFileMaintenance": {
+      "enabled": true,
+      "schedule": [
+        "on the first day of the month"
+      ],
+      "minimumReleaseAge": "3 days"
+    }
+  },
   "vulnerabilityAlerts": {
     "enabled": true,
     "minimumReleaseAge": null,
@@ -130,6 +143,17 @@
         "needs-review",
         "apple-spm"
       ]
+    },
+    {
+      "description": "Android Kotlin compatibility hold: Kotlin 2.5.0 currently requires koin-compiler-plugin 1.3.0-Beta1 (lift once stable koin-compiler-plugin supports Kotlin 2.5.x)",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin",
+        "org.jetbrains.kotlin.plugin.serialization:org.jetbrains.kotlin.plugin.serialization.gradle.plugin"
+      ],
+      "allowedVersions": "<2.5.0"
     },
     {
       "description": "Group Android coupled toolchain dependencies for coordinated compatibility review",
