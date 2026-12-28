@@ -9,6 +9,10 @@ the whole layer fades into the live client. A tap passes through to the app.
 
 ## Reproduce the prototype
 
+[Watch the silent iPhone 16 Pro simulator capture](everyday-hello.gif) from
+`aaf0bd8` on iOS 18.3. The clip starts just before the first app frame and
+ends on Home. The brand terms below apply to the mark in the recording.
+
 Run the Chorus scheme on a disposable simulator with a fresh app container.
 For repeat takes, remove only that test installation and run again. Use the
 built-in screen recorder for motion. Simulator video may omit audio. To audition
