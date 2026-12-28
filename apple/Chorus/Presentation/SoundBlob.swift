@@ -3,11 +3,13 @@ import SwiftUI
 private struct BlobContour: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        path.move(to: CGPoint(x: 48, y: 8))
-        path.addCurve(to: CGPoint(x: 96, y: 55), control1: CGPoint(x: 74, y: 4), control2: CGPoint(x: 94, y: 27))
-        path.addCurve(to: CGPoint(x: 54, y: 92), control1: CGPoint(x: 99, y: 81), control2: CGPoint(x: 79, y: 95))
-        path.addCurve(to: CGPoint(x: 4, y: 56), control1: CGPoint(x: 29, y: 89), control2: CGPoint(x: 1, y: 85))
-        path.addCurve(to: CGPoint(x: 48, y: 8), control1: CGPoint(x: 6, y: 34), control2: CGPoint(x: 26, y: 12))
+        // Each curve rounds one corner, meeting its neighbors midway along a side.
+        path.move(to: CGPoint(x: 24, y: 16))
+        path.addCurve(to: CGPoint(x: 76, y: 15), control1: CGPoint(x: 45, y: 1), control2: CGPoint(x: 55, y: 1))
+        path.addCurve(to: CGPoint(x: 92, y: 65), control1: CGPoint(x: 97, y: 29), control2: CGPoint(x: 100, y: 40))
+        path.addCurve(to: CGPoint(x: 50, y: 95), control1: CGPoint(x: 84, y: 90), control2: CGPoint(x: 76, y: 95))
+        path.addCurve(to: CGPoint(x: 8, y: 66), control1: CGPoint(x: 24, y: 95), control2: CGPoint(x: 16, y: 91))
+        path.addCurve(to: CGPoint(x: 24, y: 16), control1: CGPoint(x: 0, y: 41), control2: CGPoint(x: 3, y: 31))
         path.closeSubpath()
         return path.applying(.init(scaleX: rect.width / 100, y: rect.height / 100))
     }
