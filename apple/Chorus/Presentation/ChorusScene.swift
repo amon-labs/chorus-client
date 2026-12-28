@@ -116,11 +116,19 @@ struct ChorusScene: View {
 
     private var home: some View {
         LocalPlaybackView(playback: scope.application.playback)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay {
                 if scope.application.hello.owner == scope.id {
-                    HelloPresentation(application: scope.application, scene: scope.id)
-                        .offset(y: -90)
-                        .allowsHitTesting(false)
+                    GeometryReader { area in
+                        if let y = HelloPresentation.centerY(in: area.size) {
+                            HelloPresentation(application: scope.application, scene: scope.id)
+                                .position(x: area.size.width / 2, y: y)
+                        } else {
+                            // Consume the encounter even if a later resize makes room.
+                            Color.clear.onAppear { scope.application.hello.dismiss() }
+                        }
+                    }
+                    .allowsHitTesting(false)
                 }
             }
     }

@@ -7,6 +7,14 @@ struct HelloPresentation: View {
     @AppStorage(EverydayHello.soundKey) private var enabled = true
     @State private var start: ContinuousClock.Instant?
 
+    static func centerY(in size: CGSize) -> CGFloat? {
+        // Allow for the turn and lift above, and the centered file button below.
+        let middle = size.height / 2
+        let y = max(52, middle - 90)
+        guard size.width >= 232, middle - y >= 76 else { return nil }
+        return y
+    }
+
     var body: some View {
         ZStack {
             if let start {

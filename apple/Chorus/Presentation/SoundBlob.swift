@@ -1,6 +1,7 @@
 import SwiftUI
 
-private struct BlobContour: Shape {
+// The rendered Sound Blob is a brand asset. See the repository NOTICE.
+private nonisolated struct BlobContour: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         // Each curve rounds one corner, meeting its neighbors midway along a side.
@@ -36,9 +37,18 @@ struct HelloPose {
 
     var stretch: Double { -0.16 * pulse(0) + 0.14 * pulse(1) + 0.09 * pulse(2) }
     var tilt: Double { 8 * pulse(0) - 7 * pulse(1) }
+    var eyeDrift: Double {
+        guard !reduced, time < 0.4 else { return 0 }
+        // Follow the turn by 1.5 frames at 60 Hz, settling before the blink.
+        let previous = HelloPose(time: time - 0.025, reduced: false)
+        return (previous.tilt - tilt) * 0.22 * min(1, (0.4 - time) / 0.1)
+    }
     var lift: Double { -9 * pulse(1) - 5 * pulse(2) }
     var eyes: Double { reduced ? 1 : 1 - 0.93 * exp(-pow((time - 0.49) / 0.044, 2)) }
-    var opacity: Double { max(0, min(1, time / 0.075, (Self.duration - time) / 0.32)) }
+    var opacity: Double {
+        let progress = max(0, min(1, time / 0.12, (Self.duration - time) / 0.32))
+        return progress * progress * (3 - 2 * progress)
+    }
     var word: Double { reduced ? 1 : min(1, max(0, (time - Gather.entries[1]) / 0.18)) }
 }
 
@@ -56,7 +66,7 @@ struct SoundBlob: View {
                         }
                     }
                     .scaleEffect(x: 1, y: pose.eyes)
-                    .offset(x: 3, y: -1)
+                    .offset(x: 3 + pose.eyeDrift, y: -1)
                 }
                 .frame(width: 68, height: 68)
                 .scaleEffect(x: 1 - pose.stretch, y: 1 + pose.stretch, anchor: .bottom)

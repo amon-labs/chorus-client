@@ -43,10 +43,16 @@ monotonic elapsed time and never extends the launch screen.
 
 ## Original assets
 
-The contour, palette, choreography and synthesized recording are original to
-this project and distributed under the repository's Apache-2.0 license. The
-wordmark uses the system rounded font at runtime. No font files, recordings,
-sample packs, downloaded artwork or external services are required.
+The Swift implementation and offline synthesis code are covered by Apache-2.0.
+The provisional Sound Blob contour and Gather recording are separate brand
+assets under the [repository notice](../../NOTICE). They may be used locally
+for development and testing and distributed only in official Chorus releases.
+Other distribution requires prior permission from Amon Labs. Regenerating the
+same asset does not change these terms.
+
+The app draws the contour locally and bundles the original synthesized cue.
+It uses the system rounded font at runtime. No external fonts, samples, artwork,
+private build inputs or network requests are required.
 
 The provisional D4, F♯4 and A4 voices overlap for a 780 ms cue. Gather.swift
 defines the onsets used by both the motion score and the offline generator.

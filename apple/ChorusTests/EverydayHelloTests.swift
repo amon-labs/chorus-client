@@ -100,11 +100,31 @@ struct EverydayHelloTests {
         }
     }
 
+    @Test func compactHomeKeepsTheMarkClearOfControls() {
+        #expect(HelloPresentation.centerY(in: CGSize(width: 800, height: 260)) == 52)
+        #expect(HelloPresentation.centerY(in: CGSize(width: 400, height: 700)) == 260)
+        #expect(HelloPresentation.centerY(in: CGSize(width: 640, height: 240)) == nil)
+        #expect(HelloPresentation.centerY(in: CGSize(width: 210, height: 700)) == nil)
+    }
+
+    @Test func gazeSettlesBeforeTheSingleBlink() {
+        let turn = HelloPose(time: 0.025, reduced: false)
+        #expect(turn.eyeDrift < 0)
+        for time in stride(from: 0.0, through: HelloPose.duration, by: 0.005) {
+            let pose = HelloPose(time: time, reduced: false)
+            #expect(abs(pose.eyeDrift) < 1)
+            if time >= 0.4 { #expect(pose.eyeDrift == 0) }
+            if abs(time - 0.49) > 0.1 { #expect(pose.eyes > 0.99) }
+        }
+        #expect(HelloPose(time: 0.49, reduced: false).eyes < 0.1)
+        #expect(HelloPose(time: HelloPose.duration, reduced: false).opacity == 0)
+    }
+
     @Test func reducedMotionKeepsOnlyFades() {
         for time in stride(from: 0.0, through: HelloPose.duration, by: 0.01) {
             let pose = HelloPose(time: time, reduced: true)
             #expect(pose.lift == 0 && pose.stretch == 0 && pose.tilt == 0)
-            #expect(pose.eyes == 1 && pose.word == 1)
+            #expect(pose.eyes == 1 && pose.word == 1 && pose.eyeDrift == 0)
             #expect((0...1).contains(pose.opacity))
         }
     }
