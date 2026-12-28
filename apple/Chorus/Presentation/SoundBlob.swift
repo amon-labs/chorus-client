@@ -46,7 +46,7 @@ struct HelloPose {
     var lift: Double { -9 * pulse(1) - 5 * pulse(2) }
     var eyes: Double { reduced ? 1 : 1 - 0.93 * exp(-pow((time - 0.49) / 0.044, 2)) }
     var opacity: Double {
-        let progress = max(0, min(1, time / 0.12, (Self.duration - time) / 0.32))
+        let progress = max(0, min(1, (Self.duration - time) / 0.32))
         return progress * progress * (3 - 2 * progress)
     }
     var word: Double { reduced ? 1 : min(1, max(0, (time - Gather.entries[1]) / 0.18)) }
@@ -84,8 +84,5 @@ struct SoundBlob: View {
                 .offset(x: stacked ? 0 : (pose.word - 1) * 5,
                         y: stacked ? (1 - pose.word) * 4 : 0)
         }
-        .opacity(pose.opacity)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

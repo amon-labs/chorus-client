@@ -2,7 +2,10 @@
 
 Open Home on a clean install with an idle audio route. The file button should
 work throughout. The system launch screen stays unchanged. The greeting lives
-in a noninteractive overlay above the button, outside navigation and playback.
+in a noninteractive window overlay independent of navigation and playback.
+On portrait iPhone the character sits above the wordmark. Other layouts use
+a horizontal lockup. The resting mark appears while the route prepares, then
+the whole layer fades into the live client. A tap passes through to the app.
 
 ## Reproduce the prototype
 

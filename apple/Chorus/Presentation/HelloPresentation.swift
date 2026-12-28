@@ -1,6 +1,38 @@
 import SwiftUI
 
-struct HelloPresentation: View {
+/// A scene-level layer. Layout is independent of the navigation and controls underneath.
+struct HelloLayer: View {
+    let application: ApplicationScope
+    let scene: UUID
+
+    static func fits(_ size: CGSize, stacked: Bool) -> Bool {
+        stacked ? size.width >= 160 && size.height >= 168 : size.width >= 232 && size.height >= 112
+    }
+
+    var body: some View {
+        GeometryReader { area in
+            #if os(iOS)
+            let stacked = UIDevice.current.userInterfaceIdiom == .phone && area.size.height > area.size.width
+            #else
+            let stacked = false
+            #endif
+            if Self.fits(area.size, stacked: stacked) {
+                HelloPresentation(application: application, scene: scene, stacked: stacked)
+            } else {
+                Color.clear.task {
+                    // Ignore a transient proposal during initial window layout.
+                    await Task.yield()
+                    if !Task.isCancelled, application.hello.owner == scene { application.hello.dismiss() }
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct HelloPresentation: View {
     let application: ApplicationScope
     let scene: UUID
     let stacked: Bool
@@ -8,27 +40,21 @@ struct HelloPresentation: View {
     @AppStorage(EverydayHello.soundKey) private var enabled = true
     @State private var start: ContinuousClock.Instant?
 
-    static func centerY(in size: CGSize, stacked: Bool = false) -> CGFloat? {
-        // Allow for the turn and lift above, and the centered file button below.
-        let middle = size.height / 2
-        if stacked {
-            guard size.width >= 160, middle >= 184 else { return nil }
-            return max(80, middle - 124)
-        }
-        let y = max(52, middle - 90)
-        guard size.width >= 232, middle - y >= 76 else { return nil }
-        return y
-    }
-
     var body: some View {
-        ZStack {
-            if let start {
-                TimelineView(.animation) { _ in
-                    let elapsed = start.duration(to: .now).components
-                    let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
-                    SoundBlob(pose: HelloPose(time: seconds, reduced: reduced), stacked: stacked)
-                }
+        TimelineView(.animation) { _ in
+            // Show the resting mark immediately while the audio route opens.
+            let elapsed = (start?.duration(to: .now) ?? .zero).components
+            let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+            let pose = HelloPose(time: seconds, reduced: reduced)
+            ZStack {
+                #if os(iOS)
+                Color(uiColor: .systemBackground)
+                #else
+                Color(nsColor: .windowBackgroundColor)
+                #endif
+                SoundBlob(pose: pose, stacked: stacked)
             }
+            .opacity(pose.opacity)
         }
         .task {
             // Let the initial content and any queued URL delivery run first.
@@ -42,7 +68,7 @@ struct HelloPresentation: View {
             if hello.soundEnabled { hello.sound.play() }
         }
         .task {
-            // Bound the visual start even when the audio route is slow to open.
+            // Bound the motion start even when the audio route is slow to open.
             try? await Task.sleep(for: .milliseconds(350))
             if !Task.isCancelled, start == nil, application.hello.owner == scene,
                !application.playback.hasActivity { start = .now }

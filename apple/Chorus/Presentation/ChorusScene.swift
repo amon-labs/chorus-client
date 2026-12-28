@@ -47,6 +47,17 @@ struct ChorusScene: View {
             splitView
             #endif
         }
+        .overlay {
+            if scope.application.hello.owner == scope.id {
+                HelloLayer(application: scope.application, scene: scope.id)
+            }
+        }
+        .simultaneousGesture(TapGesture().onEnded {
+            if scope.application.hello.owner == scope.id { scope.application.hello.dismiss() }
+        })
+        .onChange(of: section) {
+            if scope.application.hello.owner == scope.id { scope.application.hello.dismiss() }
+        }
         .environment(scope.application)
         .onChange(of: phase, initial: true) { _, phase in
             let app = scope.application
@@ -116,32 +127,6 @@ struct ChorusScene: View {
 
     private var home: some View {
         LocalPlaybackView(playback: scope.application.playback)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay {
-                if scope.application.hello.owner == scope.id {
-                    GeometryReader { area in
-                        #if os(iOS)
-                        let stacked = UIDevice.current.userInterfaceIdiom == .phone && area.size.height > area.size.width
-                        #else
-                        let stacked = false
-                        #endif
-                        if let y = HelloPresentation.centerY(in: area.size, stacked: stacked) {
-                            HelloPresentation(application: scope.application, scene: scope.id, stacked: stacked)
-                                .position(x: area.size.width / 2, y: y)
-                        } else {
-                            // Consume the encounter even if a later resize makes room.
-                            Color.clear.task {
-                                // The split view can initially propose a transient small frame.
-                                await Task.yield()
-                                if !Task.isCancelled, scope.application.hello.owner == scope.id {
-                                    scope.application.hello.dismiss()
-                                }
-                            }
-                        }
-                    }
-                    .allowsHitTesting(false)
-                }
-            }
     }
 }
 

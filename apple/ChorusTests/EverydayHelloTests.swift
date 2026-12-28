@@ -100,15 +100,14 @@ struct EverydayHelloTests {
         }
     }
 
-    @Test func compactHomeKeepsTheMarkClearOfControls() {
-        #expect(HelloPresentation.centerY(in: CGSize(width: 402, height: 700), stacked: true) == 226)
-        #expect(HelloPresentation.centerY(in: CGSize(width: 320, height: 360), stacked: true) == nil)
-        #expect(HelloPresentation.centerY(in: CGSize(width: 800, height: 260)) == 52)
-        #expect(HelloPresentation.centerY(in: CGSize(width: 400, height: 700)) == 260)
-        #expect(HelloPresentation.centerY(in: CGSize(width: 640, height: 240)) == nil)
-        #expect(HelloPresentation.centerY(in: CGSize(width: 210, height: 700)) == nil)
+    @Test func layerFitsShortWindowsAndKeepsRoomForMotion() {
+        #expect(HelloLayer.fits(CGSize(width: 402, height: 874), stacked: true))
+        #expect(!HelloLayer.fits(CGSize(width: 160, height: 150), stacked: true))
+        #expect(HelloLayer.fits(CGSize(width: 800, height: 220), stacked: false))
+        #expect(!HelloLayer.fits(CGSize(width: 640, height: 100), stacked: false))
+        #expect(!HelloLayer.fits(CGSize(width: 210, height: 700), stacked: false))
+        #expect(HelloPose(time: 0, reduced: false).opacity == 1)
     }
-
     @Test func gazeSettlesBeforeTheSingleBlink() {
         let turn = HelloPose(time: 0.025, reduced: false)
         #expect(turn.eyeDrift < 0)
