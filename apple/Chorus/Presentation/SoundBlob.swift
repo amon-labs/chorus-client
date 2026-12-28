@@ -54,9 +54,11 @@ struct HelloPose {
 
 struct SoundBlob: View {
     let pose: HelloPose
+    var stacked = false
 
     var body: some View {
-        HStack(spacing: 10) {
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 5)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
             BlobContour()
                 .fill(BlobPalette.body)
                 .overlay {
@@ -69,15 +71,18 @@ struct SoundBlob: View {
                     .offset(x: 3 + pose.eyeDrift, y: -1)
                 }
                 .frame(width: 68, height: 68)
+                .scaleEffect(stacked ? 1.18 : 1)
+                .frame(height: stacked ? 80 : 68)
                 .scaleEffect(x: 1 - pose.stretch, y: 1 + pose.stretch, anchor: .bottom)
                 .rotationEffect(.degrees(-12 + pose.tilt))
                 .offset(y: pose.lift)
             Text(verbatim: "Chorus")
-                .font(.system(size: 34, weight: .bold, design: .rounded))
-                .tracking(-1.2)
+                .font(.system(size: stacked ? 30 : 34, weight: .bold, design: .rounded))
+                .tracking(stacked ? -1 : -1.2)
                 .fixedSize()
                 .opacity(pose.word)
-                .offset(x: (1 - pose.word) * -5)
+                .offset(x: stacked ? 0 : (pose.word - 1) * 5,
+                        y: stacked ? (1 - pose.word) * 4 : 0)
         }
         .opacity(pose.opacity)
         .allowsHitTesting(false)

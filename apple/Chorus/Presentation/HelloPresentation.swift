@@ -3,13 +3,18 @@ import SwiftUI
 struct HelloPresentation: View {
     let application: ApplicationScope
     let scene: UUID
+    let stacked: Bool
     @Environment(\.accessibilityReduceMotion) private var reduced
     @AppStorage(EverydayHello.soundKey) private var enabled = true
     @State private var start: ContinuousClock.Instant?
 
-    static func centerY(in size: CGSize) -> CGFloat? {
+    static func centerY(in size: CGSize, stacked: Bool = false) -> CGFloat? {
         // Allow for the turn and lift above, and the centered file button below.
         let middle = size.height / 2
+        if stacked {
+            guard size.width >= 160, middle >= 184 else { return nil }
+            return max(80, middle - 124)
+        }
         let y = max(52, middle - 90)
         guard size.width >= 232, middle - y >= 76 else { return nil }
         return y
@@ -21,7 +26,7 @@ struct HelloPresentation: View {
                 TimelineView(.animation) { _ in
                     let elapsed = start.duration(to: .now).components
                     let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
-                    SoundBlob(pose: HelloPose(time: seconds, reduced: reduced))
+                    SoundBlob(pose: HelloPose(time: seconds, reduced: reduced), stacked: stacked)
                 }
             }
         }

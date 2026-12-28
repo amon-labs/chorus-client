@@ -101,6 +101,8 @@ struct EverydayHelloTests {
     }
 
     @Test func compactHomeKeepsTheMarkClearOfControls() {
+        #expect(HelloPresentation.centerY(in: CGSize(width: 402, height: 700), stacked: true) == 226)
+        #expect(HelloPresentation.centerY(in: CGSize(width: 320, height: 360), stacked: true) == nil)
         #expect(HelloPresentation.centerY(in: CGSize(width: 800, height: 260)) == 52)
         #expect(HelloPresentation.centerY(in: CGSize(width: 400, height: 700)) == 260)
         #expect(HelloPresentation.centerY(in: CGSize(width: 640, height: 240)) == nil)

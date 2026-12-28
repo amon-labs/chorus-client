@@ -120,12 +120,23 @@ struct ChorusScene: View {
             .overlay {
                 if scope.application.hello.owner == scope.id {
                     GeometryReader { area in
-                        if let y = HelloPresentation.centerY(in: area.size) {
-                            HelloPresentation(application: scope.application, scene: scope.id)
+                        #if os(iOS)
+                        let stacked = UIDevice.current.userInterfaceIdiom == .phone && area.size.height > area.size.width
+                        #else
+                        let stacked = false
+                        #endif
+                        if let y = HelloPresentation.centerY(in: area.size, stacked: stacked) {
+                            HelloPresentation(application: scope.application, scene: scope.id, stacked: stacked)
                                 .position(x: area.size.width / 2, y: y)
                         } else {
                             // Consume the encounter even if a later resize makes room.
-                            Color.clear.onAppear { scope.application.hello.dismiss() }
+                            Color.clear.task {
+                                // The split view can initially propose a transient small frame.
+                                await Task.yield()
+                                if !Task.isCancelled, scope.application.hello.owner == scope.id {
+                                    scope.application.hello.dismiss()
+                                }
+                            }
                         }
                     }
                     .allowsHitTesting(false)
