@@ -23,7 +23,8 @@ final class Playback {
     }
 
     @ObservationIgnored private var renderSampling: Task<Void, Never>?
-    @ObservationIgnored private var pendingPlayIntent: UUID?
+    private var pendingPlayIntent: UUID?
+    var hasActivity: Bool { state != .empty || pendingPlayIntent != nil }
     @ObservationIgnored private var firstRenderInterval: OSSignpostIntervalState?
 
     private let engine = AVAudioEngine()
@@ -45,6 +46,10 @@ final class Playback {
         let intent = UUID()
         pendingPlayIntent = intent
         return intent
+    }
+
+    func endPlayIntent(_ intent: UUID) {
+        if pendingPlayIntent == intent { pendingPlayIntent = nil }
     }
 
     func isCurrentPlayIntent(_ intent: UUID) -> Bool {

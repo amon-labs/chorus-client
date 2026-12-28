@@ -8,6 +8,7 @@ import SwiftData
 @Observable
 final class ApplicationScope {
     let playback = Playback()
+    let hello = EverydayHello()
     let buildInfo: BuildInfo
     private(set) var account: AccountScope?
 
@@ -83,6 +84,7 @@ final class ApplicationScope {
     ) async throws {
         guard let account else { throw CancellationError() }
         let intent = playback.beginPlayIntent()
+        defer { playback.endPlayIntent(intent) }
         let file = try await account.resources.fileURL(
             for: identity, expectedDigest: digest, makeAuthorizedRequest: makeAuthorizedRequest
         )

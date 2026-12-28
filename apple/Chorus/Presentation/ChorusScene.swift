@@ -6,6 +6,7 @@ import SwiftUI
 @Observable
 final class ChorusSceneScope {
     let application: ApplicationScope
+    let id = UUID()
     var columnVisibility: NavigationSplitViewVisibility = .automatic
 
     init(application: ApplicationScope) {
@@ -20,6 +21,7 @@ struct ChorusScene: View {
         case home, about
     }
 
+    @Environment(\.scenePhase) private var phase
     @State private var scope: ChorusSceneScope
     @SceneStorage("chorus.main.section") private var section: Section?
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
@@ -46,6 +48,21 @@ struct ChorusScene: View {
             #endif
         }
         .environment(scope.application)
+        .onChange(of: phase, initial: true) { _, phase in
+            let app = scope.application
+            if phase == .active {
+                let continuing = app.playback.hasActivity || section == .about || GreetingSound.otherAudioPlaying
+                app.hello.enter(scope.id, continuing: continuing)
+            } else {
+                app.hello.leave(scope.id)
+            }
+        }
+        .onDisappear { scope.application.hello.leave(scope.id) }
+        .onOpenURL { _ in scope.application.hello.targetedEntry() }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { _ in scope.application.hello.targetedEntry() }
+        .onChange(of: scope.application.playback.hasActivity) { _, busy in
+            if busy { scope.application.hello.dismiss() }
+        }
     }
 
     private var splitView: some View {
@@ -99,10 +116,18 @@ struct ChorusScene: View {
 
     private var home: some View {
         LocalPlaybackView(playback: scope.application.playback)
+            .overlay {
+                if scope.application.hello.owner == scope.id {
+                    HelloPresentation(application: scope.application, scene: scope.id)
+                        .offset(y: -90)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }
 
 private struct AboutChorus: View {
+    @AppStorage(EverydayHello.soundKey) private var sound = true
     @Environment(ApplicationScope.self) private var application
 
     var body: some View {
@@ -111,6 +136,10 @@ private struct AboutChorus: View {
         } description: {
             Text("Version \(application.buildInfo.version) (\(application.buildInfo.build))")
                 .accessibilityIdentifier("about.version")
+        } actions: {
+            Toggle("Greeting Sound", isOn: $sound)
+                .fixedSize()
+                .accessibilityIdentifier("hello.sound")
         }
     }
 }
