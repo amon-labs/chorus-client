@@ -29,6 +29,7 @@ struct ChorusScene: View {
 
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var awaitingFirstActivation = true
     #endif
 
     init(application: ApplicationScope) {
@@ -48,6 +49,12 @@ struct ChorusScene: View {
             #endif
         }
         .overlay {
+            #if os(iOS)
+            // Match the launch surface until the first active scene decides whether to greet.
+            if awaitingFirstActivation {
+                Color(uiColor: .systemBackground).ignoresSafeArea().allowsHitTesting(false)
+            }
+            #endif
             if scope.application.hello.owner == scope.id {
                 HelloLayer(application: scope.application, scene: scope.id)
             }
@@ -64,6 +71,9 @@ struct ChorusScene: View {
             if phase == .active {
                 let continuing = app.playback.hasActivity || section == .about || GreetingSound.otherAudioPlaying
                 app.hello.enter(scope.id, continuing: continuing)
+                #if os(iOS)
+                awaitingFirstActivation = false
+                #endif
             } else {
                 app.hello.leave(scope.id)
             }
