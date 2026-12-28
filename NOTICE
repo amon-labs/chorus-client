@@ -6,3 +6,10 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 The Apache License, Version 2.0 applies only to the source code and included
 verification fixtures in this repository. It does not grant permission to use
 the Chorus name, logos, trademarks, or official hosted services.
+
+The provisional Sound Blob contour (rendered by BlobContour in SoundBlob.swift)
+and the Gather recording (apple/Chorus/Media/Gather.wav) are Chorus brand
+assets, separate from the Apache-2.0 implementation and synthesis code.
+These assets may be used locally for development and testing and distributed
+as part of official Chorus releases only. Any other distribution requires
+prior permission from Amon Labs.

@@ -41,3 +41,5 @@ For UI automation tests on macOS, run `./bin/test-ui` within an active, unlocked
 - **[DEVELOPMENT.md](DEVELOPMENT.md)** — Detailed toolchain specs, locked Swift package matrix, inner-loop workflows, version metadata injection, and troubleshooting.
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — Core components (`ApplicationScope`, `AccountScope`, `Playback`), the 3-tier audio time model, and system invariants.
 - **[docs/observability.md](docs/observability.md)** — Profiling playback latency, signposts, and resource operations with Instruments.
+
+See [Everyday Hello](docs/everyday-hello.md) for the native greeting preview and sound source.

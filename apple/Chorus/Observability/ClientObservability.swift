@@ -18,6 +18,8 @@ nonisolated enum ClientObservability {
 
     private static func write(_ record: ClientLogRecord) {
         let destination: (Logger, String) = switch record.event {
+        case .hello(let decision): (application, "Everyday Hello: \(decision.rawValue)")
+        case .helloSoundStarted: (application, "Everyday Hello: Gather started")
         case .applicationStarted: (application, "Application started")
         case .metricKitRegistered: (application, "MetricKit subscriber registered")
         case .metricPayloads(let count): (application, "MetricKit delivered \(count) metric payload(s)")
@@ -86,6 +88,8 @@ nonisolated enum ClientLogEvent: Sendable, Equatable {
         case outputChanged = "output changed"
     }
 
+    case hello(HelloDecision)
+    case helloSoundStarted
     case applicationStarted
     case metricKitRegistered
     case metricPayloads(Int)
@@ -129,7 +133,7 @@ nonisolated enum ClientLogEvent: Sendable, Equatable {
              .playbackStartFailed, .renditionRequestRejectedBeforePreparation, .renditionIntegrityFailed,
              .renditionRequestFailed:
             .error
-        case .applicationStarted, .metricKitRegistered, .metricPayloads, .diagnosticPayloads,
+        case .hello, .helloSoundStarted, .applicationStarted, .metricKitRegistered, .metricPayloads, .diagnosticPayloads,
              .accountStoreOpened, .accountStoreOpenCancelled, .accountTransitionCompleted,
              .accountTransitionCancelled, .accountScopeEnded, .playbackResourcePrepared, .playbackStarted,
              .seekScheduled, .playbackEnded, .audioSessionInterrupted, .firstRenderOutcome,

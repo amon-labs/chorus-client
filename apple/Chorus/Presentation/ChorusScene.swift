@@ -6,6 +6,7 @@ import SwiftUI
 @Observable
 final class ChorusSceneScope {
     let application: ApplicationScope
+    let id = UUID()
     var columnVisibility: NavigationSplitViewVisibility = .automatic
 
     init(application: ApplicationScope) {
@@ -20,6 +21,7 @@ struct ChorusScene: View {
         case home, about
     }
 
+    @Environment(\.scenePhase) private var phase
     @State private var scope: ChorusSceneScope
     @SceneStorage("chorus.main.section") private var section: Section?
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
@@ -27,6 +29,7 @@ struct ChorusScene: View {
 
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var awaitingFirstActivation = true
     #endif
 
     init(application: ApplicationScope) {
@@ -45,7 +48,42 @@ struct ChorusScene: View {
             splitView
             #endif
         }
+        .overlay {
+            #if os(iOS)
+            // Match the launch surface until the first active scene decides whether to greet.
+            if awaitingFirstActivation {
+                Color(uiColor: .systemBackground).ignoresSafeArea().allowsHitTesting(false)
+            }
+            #endif
+            if scope.application.hello.owner == scope.id {
+                HelloLayer(application: scope.application, scene: scope.id)
+            }
+        }
+        .simultaneousGesture(TapGesture().onEnded {
+            if scope.application.hello.owner == scope.id { scope.application.hello.dismiss() }
+        })
+        .onChange(of: section) {
+            if scope.application.hello.owner == scope.id { scope.application.hello.dismiss() }
+        }
         .environment(scope.application)
+        .onChange(of: phase, initial: true) { _, phase in
+            let app = scope.application
+            if phase == .active {
+                let continuing = app.playback.hasActivity || section == .about || GreetingSound.otherAudioPlaying
+                app.hello.enter(scope.id, continuing: continuing)
+                #if os(iOS)
+                awaitingFirstActivation = false
+                #endif
+            } else {
+                app.hello.leave(scope.id)
+            }
+        }
+        .onDisappear { scope.application.hello.leave(scope.id) }
+        .onOpenURL { _ in scope.application.hello.targetedEntry() }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { _ in scope.application.hello.targetedEntry() }
+        .onChange(of: scope.application.playback.hasActivity) { _, busy in
+            if busy { scope.application.hello.dismiss() }
+        }
     }
 
     private var splitView: some View {
@@ -103,6 +141,7 @@ struct ChorusScene: View {
 }
 
 private struct AboutChorus: View {
+    @AppStorage(EverydayHello.soundKey) private var sound = true
     @Environment(ApplicationScope.self) private var application
 
     var body: some View {
@@ -111,6 +150,10 @@ private struct AboutChorus: View {
         } description: {
             Text("Version \(application.buildInfo.version) (\(application.buildInfo.build))")
                 .accessibilityIdentifier("about.version")
+        } actions: {
+            Toggle("Greeting Sound", isOn: $sound)
+                .fixedSize()
+                .accessibilityIdentifier("hello.sound")
         }
     }
 }
