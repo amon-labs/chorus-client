@@ -21,7 +21,7 @@ struct HelloPresentation: View {
             // Let the initial content and any queued URL delivery run first.
             await Task.yield()
             let hello = application.hello
-            guard !Task.isCancelled, !application.playback.hasActivity else { return }
+            guard !Task.isCancelled, hello.owner == scene, !application.playback.hasActivity else { return }
             if hello.soundEnabled { await hello.sound.prepare() }
             guard !Task.isCancelled, start == nil, hello.owner == scene,
                   !application.playback.hasActivity else { return }
@@ -30,7 +30,7 @@ struct HelloPresentation: View {
         }
         .task {
             // Bound the visual start even when the audio route is slow to open.
-            try? await Task.sleep(for: .milliseconds(120))
+            try? await Task.sleep(for: .milliseconds(350))
             if !Task.isCancelled, start == nil, application.hello.owner == scene,
                !application.playback.hasActivity { start = .now }
         }

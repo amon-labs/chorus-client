@@ -38,7 +38,7 @@ can cancel an ongoing presentation but cannot retract frames already displayed.
 
 Gather uses a separate short-lived AVAudioPlayer. iOS uses ambient mixing and
 checks for competing audio. macOS skips sound on a busy or unknown output.
-If preparation misses the 120 ms budget, visuals run alone. The animation uses
+If preparation misses the 350 ms budget, visuals run alone. The animation uses
 monotonic elapsed time and never extends the launch screen.
 
 ## Original assets

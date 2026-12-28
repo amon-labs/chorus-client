@@ -3,13 +3,17 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct LocalPlaybackView: View {
+    @Environment(ApplicationScope.self) private var application
     let playback: Playback
     @State private var importing = false
     @State private var failed = false
 
     var body: some View {
         VStack(spacing: 16) {
-            Button("Open Audio File", systemImage: "folder") { importing = true }
+            Button("Open Audio File", systemImage: "folder") {
+                application.hello.dismiss()
+                importing = true
+            }
             if playback.state != .empty {
                 Text(playback.title).font(.headline)
                 Text(Duration.seconds(playback.position).formatted(.time(pattern: .minuteSecond)))
