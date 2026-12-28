@@ -60,7 +60,7 @@ struct SoundBlob: View {
                 }
                 .frame(width: 68, height: 68)
                 .scaleEffect(x: 1 - pose.stretch, y: 1 + pose.stretch, anchor: .bottom)
-                .rotationEffect(.degrees(pose.tilt))
+                .rotationEffect(.degrees(-12 + pose.tilt))
                 .offset(y: pose.lift)
             Text(verbatim: "Chorus")
                 .font(.system(size: 34, weight: .bold, design: .rounded))
