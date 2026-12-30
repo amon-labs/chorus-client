@@ -9,6 +9,7 @@ import SwiftData
 final class ApplicationScope {
     let playback = Playback()
     let hello = EverydayHello()
+    let identity = IdentityAccess()
     let buildInfo: BuildInfo
     private(set) var account: AccountScope?
 
@@ -32,7 +33,7 @@ final class ApplicationScope {
         let interval = ClientObservability.signposter.beginInterval("Account transition", id: ClientObservability.signposter.makeSignpostID())
         defer { ClientObservability.signposter.endInterval("Account transition", interval) }
 
-        playback.stop()
+        playback.endAccountPlayback()
         let previousTransition = transition
         previousTransition?.cancel()
 
@@ -90,7 +91,7 @@ final class ApplicationScope {
         )
         try Task.checkCancellation()
         guard self.account === account, playback.isCurrentPlayIntent(intent) else { throw CancellationError() }
-        try playback.load(file, title: title)
+        try playback.load(file, title: title, accountOwned: true)
         try playback.play()
     }
 }

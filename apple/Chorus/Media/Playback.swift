@@ -23,6 +23,7 @@ final class Playback {
     }
 
     @ObservationIgnored private var renderSampling: Task<Void, Never>?
+    private var accountOwned = false
     private var pendingPlayIntent: UUID?
     var hasActivity: Bool { state != .empty || pendingPlayIntent != nil }
     @ObservationIgnored private var firstRenderInterval: OSSignpostIntervalState?
@@ -57,7 +58,7 @@ final class Playback {
     }
 
     /// Shared by local imports and complete, verified account resources.
-    func load(_ url: URL, title: String? = nil) throws {
+    func load(_ url: URL, title: String? = nil, accountOwned: Bool = false) throws {
         let interval = ClientObservability.signposter.beginInterval("Playback resource preparation", id: ClientObservability.signposter.makeSignpostID())
         defer { ClientObservability.signposter.endInterval("Playback resource preparation", interval) }
         stop()
@@ -66,6 +67,7 @@ final class Playback {
             let opened = try AVAudioFile(forReading: url)
             guard opened.length > 0 else { throw CocoaError(.fileReadCorruptFile) }
             file = opened
+            self.accountOwned = accountOwned
             if scoped { scopedURL = url }
             duration = Double(opened.length) / opened.processingFormat.sampleRate
             self.title = title ?? url.deletingPathExtension().lastPathComponent
@@ -145,7 +147,13 @@ final class Playback {
         ClientObservability.record(.seekScheduled)
     }
 
+    func endAccountPlayback() {
+        pendingPlayIntent = nil
+        if accountOwned { stop() }
+    }
+
     func stop() {
+        accountOwned = false
         endFirstRenderInterval(outcome: .cancelled)
         pendingPlayIntent = nil
         stopRenderSampling()
