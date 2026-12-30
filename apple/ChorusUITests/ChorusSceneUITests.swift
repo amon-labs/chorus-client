@@ -34,6 +34,14 @@ final class ChorusSceneUITests: XCTestCase {
         app.launchArguments += ["-ApplePersistenceIgnoreState", "YES"]
         #endif
         app.launch()
+        let skip = app.buttons["identity.dismiss"]
+        if skip.waitForExistence(timeout: 2) {
+            #if os(macOS)
+            skip.click()
+            #else
+            skip.tap()
+            #endif
+        }
         return app
     }
 
