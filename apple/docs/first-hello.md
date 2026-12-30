@@ -51,3 +51,11 @@ Repeat with Reduce Motion, large text, dark appearance and Greeting Sound off.
 Run `./apple/bin/verify` for the macOS suite. Set the test process environment
 variable `CHORUS_IDENTITY_TEST_URL` for the optional live challenge test. It
 requests a single-use challenge without sending a proof or creating a user.
+
+## Native captures
+
+[Watch the iPhone recording](first-hello.mp4) or [inspect the iPad dark layout](first-hello-ipad.png).
+Both run revision `a896f75` on iOS 18.3 simulators. The silent recording
+cuts idle time and shows the invitation, system Apple Account requirement,
+dismissal, skip, Home and later account entry. The simulator had no signed-in
+Apple Account. No proof exchange or account creation is implied.
