@@ -54,8 +54,8 @@ requests a single-use challenge without sending a proof or creating a user.
 
 ## Native captures
 
-[Watch the iPhone recording](first-hello.mp4) or [inspect the iPad dark layout](first-hello-ipad.png).
-Both run revision `a896f75` on iOS 18.3 simulators. The silent recording
+[Watch the iPhone recording](first-hello.mp4), [watch the iPad greeting](first-hello-ipad.mp4) or [inspect the iPad dark layout](first-hello-ipad.png).
+These captures use revision `a896f75` on iOS 18.3 simulators. The iPad log recorded one Gather start. Both videos are silent. The iPhone recording
 cuts idle time and shows the invitation, system Apple Account requirement,
 dismissal, skip, Home and later account entry. The simulator had no signed-in
 Apple Account. No proof exchange or account creation is implied.
