@@ -83,7 +83,8 @@ To prevent race conditions between UI animation loops and audio hardware buffers
 ## 4. Media Resources & Content Integrity
 
 ### Resource Management (`Resources/RenditionResourceStore.swift`)
-- **Exact Rendition Identity**: Caching is keyed strictly by exact rendition tuples (`relay_source_id`, `asset_id`, `asset_version`, `rendition_profile`, `rendition_version`).
+- **Exact Rendition Identity**: Caching is keyed strictly by exact rendition tuples (`relay_source_id`, `asset_id`, `asset_version`, `rendition_profile`, `rendition_version`), where `relay_source_id` is an immutable positive safe integer (`RelaySourceID`) independent of mutable Chorus Codes.
+- **Directory Addressing & Trust Pinning (`Application/DurableIdentity.swift`)**: `ChorusUserID`, `BandID`, and `RelaySourceID` enforce lossless IEEE-754 safe-integer JSON coding (`1...9_007_199_254_740_991`). Stable links resolve `/bands/<id>` and `/sources/<id>` only; `ConfirmedSourceTarget` pins `(relaySourceID, sourceRootJWKThumbprint)` after a mutable `ChorusCode` lookup.
 - **Atomic Publication**: Transferred bytes are streamed into temporary storage, verified against an expected **SHA-256** checksum, and published atomically to the account cache.
 - **Shared In-Flight Transfers**: If multiple callers request the same resource concurrently, they share a single network download.
 - **Independent Authorization**: A local cache hit does not imply perpetual entitlement. Callers must re-validate authorization with the active account before reading cached audio.

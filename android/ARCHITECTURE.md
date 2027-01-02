@@ -56,8 +56,10 @@ Chorus Android separates process, user account, playback service, and UI lifecyc
 - **Two-Tier Storage**:
   1. *Temporary Cache*: LRU evictable cache for streamed audio renditions.
   2. *Offline Retention*: Physically separate, non-evicting storage for pinned offline tracks managed by `ChorusDownloadService`.
-- **Exact Rendition Identity**: Media files are identified by their canonical 5-tuple:
-  `relay_source_id + asset_id + asset_version + rendition_profile + rendition_version`
+- **Exact Rendition Identity**: Media files are identified by a discriminated source namespace (`RenditionSource`: remote `Relay(RelaySourceId)`, `LocalFixture`, or `ExternalMedia3`) plus asset and rendition coordinates:
+  `source_kind + source_id + asset_id + asset_version + rendition_profile + rendition_version`
+  Remote Relay sources use immutable positive safe integer `RelaySourceId` values (`1..9_007_199_254_740_991`), decoupled from mutable Chorus Codes, and cache keys use the `rendition_v2_` prefix.
+- **Directory Addressing & Trust Pinning (`identity/DurableIdentity.kt`)**: `ChorusUserId`, `BandId`, and `RelaySourceId` enforce lossless safe-integer JSON coding; `StableChorusLink` accepts only `/bands/<id>` and `/sources/<id>`; `ConfirmedSourceTarget` pins `(RelaySourceId, sourceRootJwkThumbprint)` across confirmation.
 - **Strict Authorization**: Having cached bytes on disk does *not* grant entitlement. Every playback or download request checks `MediaResourceAuthorization` against the currently active account.
 
 ---

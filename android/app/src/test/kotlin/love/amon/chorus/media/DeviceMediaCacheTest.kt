@@ -17,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import love.amon.chorus.data.AccountDatabase
 import love.amon.chorus.data.AccountDatabaseFactory
+import love.amon.chorus.identity.RelaySourceId
 import love.amon.chorus.network.HttpClientFactory
 import love.amon.chorus.runtime.AccountId
 import love.amon.chorus.runtime.ApplicationRuntime
@@ -52,21 +53,21 @@ class DeviceMediaCacheTest {
     private val releaseSlowEndpoint = CountDownLatch(1)
 
     private val sharedIdentity = ExactRenditionIdentity(
-        relaySourceId = "relay.local",
+        source = RenditionSource.Relay(RelaySourceId(7001)),
         assetId = "shared-track",
         assetVersion = "1",
         renditionProfile = "pcm16",
         renditionVersion = "1"
     )
     private val offlineIdentity = ExactRenditionIdentity(
-        relaySourceId = "relay.local",
+        source = RenditionSource.Relay(RelaySourceId(7001)),
         assetId = "offline-track",
         assetVersion = "1",
         renditionProfile = "pcm16",
         renditionVersion = "1"
     )
     private val slowPendingIdentity = ExactRenditionIdentity(
-        relaySourceId = "relay.local",
+        source = RenditionSource.Relay(RelaySourceId(7001)),
         assetId = "slow-pending-track",
         assetVersion = "1",
         renditionProfile = "pcm16",
@@ -139,20 +140,21 @@ class DeviceMediaCacheTest {
     @Test
     fun exactRenditionIdentityExcludesUrlAuthAndExpiry() {
         val base = ExactRenditionIdentity(
-            relaySourceId = "relay.alpha",
+            source = RenditionSource.Relay(RelaySourceId(7001)),
             assetId = "asset-101",
-            assetVersion = "v2",
+            assetVersion = "2",
             renditionProfile = "aac-128",
-            renditionVersion = "r1"
+            renditionVersion = "1"
         )
         val identical = base.copy()
-        val differentVersion = base.copy(renditionVersion = "r2")
-        val differentSource = base.copy(relaySourceId = "relay.beta")
+        val differentVersion = base.copy(renditionVersion = "2")
+        val differentSource = base.copy(source = RenditionSource.Relay(RelaySourceId(7002)))
 
         assertEquals(base.cacheKey, identical.cacheKey)
         assertNotEquals(base.cacheKey, differentVersion.cacheKey)
         assertNotEquals(base.cacheKey, differentSource.cacheKey)
-        assertTrue(base.cacheKey.startsWith("rendition_v1_"))
+        assertTrue(base.cacheKey.startsWith("rendition_v2_"))
+        assertEquals("7001:asset-101:2:aac-128:v1", base.wireCacheIdentity)
     }
 
     @Test
@@ -164,7 +166,7 @@ class DeviceMediaCacheTest {
         assertTrue(defaultPolicy.isAuthorized(session, LocalAudioFixtures.rehearsalPulse120.identity))
         // Arbitrary remote/unknown rendition is denied by default
         val unknownRemote = ExactRenditionIdentity(
-            relaySourceId = "relay.remote.unentitled",
+            source = RenditionSource.Relay(RelaySourceId(9999)),
             assetId = "secret-master",
             assetVersion = "1",
             renditionProfile = "flac",

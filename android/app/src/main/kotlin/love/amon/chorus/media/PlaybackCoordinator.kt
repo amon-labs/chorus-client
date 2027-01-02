@@ -568,7 +568,7 @@ class PlaybackCoordinator(
             subtitle = mediaItem.mediaMetadata.subtitle?.toString().orEmpty(),
             uri = mediaItem.localConfiguration?.uri?.toString().orEmpty(),
             identity = ExactRenditionIdentity(
-                relaySourceId = "external.media3",
+                source = RenditionSource.ExternalMedia3,
                 assetId = fallbackId,
                 assetVersion = "unknown",
                 renditionProfile = "unknown",

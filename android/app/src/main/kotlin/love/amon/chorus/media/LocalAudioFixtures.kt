@@ -34,7 +34,7 @@ object LocalAudioFixtures {
         subtitle = "Local Legal Fixture · C–G–Am–F",
         uri = "asset:///fixtures/rehearsal_pulse_120bpm_4_4.wav",
         identity = ExactRenditionIdentity(
-            relaySourceId = FIXTURE_SOURCE_ID,
+            source = RenditionSource.LocalFixture(FIXTURE_SOURCE_ID),
             assetId = "rehearsal-pulse-120",
             assetVersion = "1",
             renditionProfile = "pcm16-16khz-mono",
@@ -58,7 +58,7 @@ object LocalAudioFixtures {
         subtitle = "Local Legal Fixture · G–D–Em–C",
         uri = "asset:///fixtures/rehearsal_waltz_96bpm_3_4.wav",
         identity = ExactRenditionIdentity(
-            relaySourceId = FIXTURE_SOURCE_ID,
+            source = RenditionSource.LocalFixture(FIXTURE_SOURCE_ID),
             assetId = "rehearsal-waltz-96",
             assetVersion = "1",
             renditionProfile = "pcm16-16khz-mono",

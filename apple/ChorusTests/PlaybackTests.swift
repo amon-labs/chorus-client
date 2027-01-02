@@ -22,7 +22,7 @@ struct PlaybackTests {
             RenditionResourceStore.Download(temporaryFile: url, statusCode: 200, isHTTP: true)
         }
         let identity = RenditionIdentity(
-            relaySourceID: "source", assetID: "audio", assetVersion: "1",
+            relaySourceID: try RelaySourceID(7001), assetID: "audio", assetVersion: "1",
             renditionProfile: "original", renditionVersion: "1"
         )
         let rendition = try await store.fileURL(

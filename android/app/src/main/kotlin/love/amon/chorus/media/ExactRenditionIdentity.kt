@@ -1,26 +1,60 @@
 package love.amon.chorus.media
 
 import java.security.MessageDigest
+import love.amon.chorus.identity.RelaySourceId
 import love.amon.chorus.runtime.AccountSession
+
+/**
+ * Discriminated source namespace for exact rendition cache keys.
+ *
+ * Remote Relay sources carry an immutable [RelaySourceId], keeping device cache identity decoupled
+ * from mutable Chorus Codes and preventing collisions with local fixtures or external Media3 items.
+ */
+sealed interface RenditionSource {
+    val kindToken: String
+    val canonicalValue: String
+    val displayLabel: String
+
+    data class Relay(val id: RelaySourceId) : RenditionSource {
+        override val kindToken: String = "relay"
+        override val canonicalValue: String get() = id.decimalString
+        override val displayLabel: String get() = id.decimalString
+    }
+
+    data class LocalFixture(val fixtureNamespace: String) : RenditionSource {
+        init {
+            require(fixtureNamespace.isNotBlank()) { "fixtureNamespace must not be blank" }
+        }
+
+        override val kindToken: String = "fixture"
+        override val canonicalValue: String = fixtureNamespace
+        override val displayLabel: String = fixtureNamespace
+    }
+
+    data object ExternalMedia3 : RenditionSource {
+        override val kindToken: String = "external"
+        override val canonicalValue: String = "media3"
+        override val displayLabel: String = "external.media3"
+    }
+}
 
 /**
  * Durable exact Rendition identity per Chorus client architecture (§5 / §9).
  *
  * Uniquely identifies an immutable Rendition byte stream across the device:
- * `relay_source_id + asset_id + asset_version + rendition_profile + rendition_version`.
+ * `source_kind + source_id + asset_id + asset_version + rendition_profile + rendition_version`.
  *
- * URLs, signed media locators, auth headers, expiry timestamps, and HEAD capabilities
- * MUST NOT enter this identity.
+ * URLs, signed media locators, auth headers, expiry timestamps, mutable Chorus Codes, and HEAD
+ * capabilities MUST NOT enter this identity.
  */
 data class ExactRenditionIdentity(
-    val relaySourceId: String,
+    val source: RenditionSource,
     val assetId: String,
     val assetVersion: String,
     val renditionProfile: String,
     val renditionVersion: String
 ) {
     init {
-        require(relaySourceId.isNotBlank()) { "relaySourceId must not be blank" }
         require(assetId.isNotBlank()) { "assetId must not be blank" }
         require(assetVersion.isNotBlank()) { "assetVersion must not be blank" }
         require(renditionProfile.isNotBlank()) { "renditionProfile must not be blank" }
@@ -28,10 +62,20 @@ data class ExactRenditionIdentity(
     }
 
     /**
-     * Length-prefixed canonical descriptor free of URL, auth, or expiry fields.
+     * Canonical wire cache identity for remote Relay sources (`<relay_source_id>:<asset_id>:<asset_version>:<profile>:v<rendition_version>`).
+     * Returns null for non-Relay sources such as bundled local fixtures.
+     */
+    val wireCacheIdentity: String?
+        get() = (source as? RenditionSource.Relay)?.let { relay ->
+            "${relay.id.decimalString}:$assetId:$assetVersion:$renditionProfile:v$renditionVersion"
+        }
+
+    /**
+     * Length-prefixed canonical descriptor free of URL, auth, expiry, or mutable Code fields.
      */
     val canonicalDescriptor: String = listOf(
-        relaySourceId,
+        source.kindToken,
+        source.canonicalValue,
         assetId,
         assetVersion,
         renditionProfile,
@@ -42,7 +86,7 @@ data class ExactRenditionIdentity(
      * Deterministic, filesystem- and SQLite-safe Media3 `customCacheKey` / download ID.
      * Shared across all accounts on the same device so identical Rendition bytes are never duplicated.
      */
-    val cacheKey: String = "rendition_v1_${sha256Hex(canonicalDescriptor)}"
+    val cacheKey: String = "rendition_v2_${sha256Hex(canonicalDescriptor)}"
 
     private companion object {
         fun sha256Hex(input: String): String {
