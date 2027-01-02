@@ -317,7 +317,7 @@ fun TrackDetailScreen(
                         modifier = Modifier.semantics { heading() }
                     )
                     Text(
-                        text = "Source: ${item.identity.relaySourceId}\n" +
+                        text = "Source: ${item.identity.source.displayLabel}\n" +
                             "Asset: ${item.identity.assetId} (v${item.identity.assetVersion})\n" +
                             "Rendition: ${item.identity.renditionProfile} (v${item.identity.renditionVersion})",
                         style = MaterialTheme.typography.bodySmall,

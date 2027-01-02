@@ -48,7 +48,7 @@ class PlaybackCoordinatorTest {
     private val revokedByAccount = mutableMapOf<String, Set<String>>()
 
     private val brokenIdentity = ExactRenditionIdentity(
-        relaySourceId = "local.test",
+        source = RenditionSource.LocalFixture("local.test"),
         assetId = "missing",
         assetVersion = "1",
         renditionProfile = "pcm",
