@@ -60,29 +60,3 @@ Repeat with Reduce Motion, large text, dark appearance and Greeting Sound off.
 Run `./apple/bin/verify` for the macOS suite. Set the test process environment
 variable `CHORUS_IDENTITY_TEST_URL` for the optional live challenge test. It
 requests a single-use challenge without sending a proof or creating a user.
-
-## Native captures
-
-[Watch the iPhone recording](first-hello.mp4), [watch the iPad greeting](first-hello-ipad.mp4) or [inspect the iPad dark layout](first-hello-ipad.png).
-These captures use revision `a896f75` on iOS 18.3 simulators. The iPad log recorded one Gather start. Both videos are silent. The iPhone recording
-cuts idle time and shows the invitation, system Apple Account requirement,
-dismissal, skip, Home and later account entry. The simulator had no signed-in
-Apple Account. No proof exchange or account creation is implied.
-
-### Review recordings
-
-On iPhone 16 Pro Simulator (iOS 18.3), application revision `1a373ec` shows
-the [standard Tilted transition](hello-standard.mp4) and
-[Accessibility Large with Reduce Motion](hello-accessible.mp4).
-Both silent clips trim launch idle time and hold the last frame for one second.
-The system Continue with Apple control requests a challenge on activation.
-These clips show layout and movement only. Gather playback and successful
-authentication cannot be inferred from them.
-
-Revision `1b6b9b5` limits tap recognition to the greeting. After a persisted
-skip and relaunch, Home → Account → Continue with Apple reached the
-[system Apple Account requirement](apple-account-required.png) against the
-local Backend. Closing it restored the account controls. The macOS suite
-passed 45 tests including the live challenge. Credential issuance, proof
-exchange, creation and device Keychain persistence still need a provisioned
-device and a compatible Backend audience.
