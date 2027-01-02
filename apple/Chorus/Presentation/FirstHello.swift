@@ -104,21 +104,11 @@ struct FirstHello: View {
                 Button("Create Chorus Account") { identity.create(app: application) }
                     .buttonStyle(.borderedProminent)
             } else if identity.configured {
-                Button(action: signIn) {
-                    Label("Continue with Apple", systemImage: "apple.logo")
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, minHeight: appleButtonHeight)
-                        .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
-                        .background(colorScheme == .dark ? Color.white : Color.black,
-                                    in: RoundedRectangle(cornerRadius: 10))
-                        .contentShape(RoundedRectangle(cornerRadius: 10))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("identity.apple")
+                AppleAccountButton(dark: colorScheme == .dark, action: signIn)
+                    .id(colorScheme)
+                    .frame(maxWidth: 375)
+                    .frame(height: min(64, appleButtonHeight))
+                    .accessibilityIdentifier("identity.apple")
             }
             Button {
                 application.hello.dismiss()
@@ -148,3 +138,52 @@ struct FirstHello: View {
         }
     }
 }
+
+/// The native control lets us fetch the one-time nonce after a tap, before
+/// asking AuthenticationServices to present the request in this window.
+private struct AppleAccountButton {
+    let dark: Bool
+    let action: () -> Void
+
+    final class Coordinator: NSObject {
+        var action: () -> Void
+        init(action: @escaping () -> Void) { self.action = action }
+        @objc func start() { action() }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+
+    private func button() -> ASAuthorizationAppleIDButton {
+        let button = ASAuthorizationAppleIDButton(type: .continue, style: dark ? .white : .black)
+        button.cornerRadius = 10
+        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return button
+    }
+}
+
+#if os(iOS)
+extension AppleAccountButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
+        let control = button()
+        control.addTarget(context.coordinator, action: #selector(Coordinator.start), for: .touchUpInside)
+        return control
+    }
+
+    func updateUIView(_ control: ASAuthorizationAppleIDButton, context: Context) {
+        context.coordinator.action = action
+    }
+}
+#else
+extension AppleAccountButton: NSViewRepresentable {
+    func makeNSView(context: Context) -> ASAuthorizationAppleIDButton {
+        let control = button()
+        control.target = context.coordinator
+        control.action = #selector(Coordinator.start)
+        return control
+    }
+
+    func updateNSView(_ control: ASAuthorizationAppleIDButton, context: Context) {
+        context.coordinator.action = action
+    }
+}
+#endif

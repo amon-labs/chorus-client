@@ -58,7 +58,7 @@ private struct HelloPresentation: View {
                 #if os(iOS)
                 Color(uiColor: .systemBackground).opacity(stationary ? 0 : pose.opacity)
                 #else
-                Color(nsColor: .windowBackgroundColor).opacity(pose.opacity)
+                Color(nsColor: .windowBackgroundColor).opacity(stationary ? 0 : pose.opacity)
                 #endif
                 if !stationary {
                     SoundBlob(pose: pose, stacked: stacked)
