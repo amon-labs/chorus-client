@@ -58,7 +58,7 @@ struct FirstHello: View {
                 } else if identity.creating {
                     Text("New to Chorus?")
                 } else if identity.needsRestore {
-                    Text("Welcome back.")
+                    Text("Your account")
                 } else {
                     Text("Find your rhythm.")
                         .foregroundStyle(colorScheme == .dark
@@ -95,6 +95,7 @@ struct FirstHello: View {
             }
             if identity.busy {
                 ProgressView("Connecting…")
+                    .frame(minHeight: min(64, appleButtonHeight))
             } else if identity.userID != nil || identity.needsRestore {
                 if identity.needsRestore {
                     Button("Try Again") { identity.restore(application) }.buttonStyle(.borderedProminent)

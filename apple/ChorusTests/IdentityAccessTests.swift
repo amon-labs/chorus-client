@@ -50,6 +50,7 @@ struct IdentityAccessTests {
         }
         let identity = IdentityAccess(api: api, vault: vault)
         identity.activate(app)
+        #expect(!identity.needsRestore)
         await identity.waitUntilIdle()
         #expect(identity.userID == 42)
         #expect(identity.canAuthorize)
@@ -69,6 +70,7 @@ struct IdentityAccessTests {
         let api = IdentityAPI(baseURL: vault.origin) { _ in throw URLError(.notConnectedToInternet) }
         let identity = IdentityAccess(api: api, vault: vault)
         identity.activate(app)
+        #expect(!identity.needsRestore)
         await identity.waitUntilIdle()
         #expect(identity.needsRestore && identity.notice != nil && vault.value != nil)
         #expect(app.account == nil && !identity.canAuthorize)
@@ -88,6 +90,7 @@ struct IdentityAccessTests {
         }
         let identity = IdentityAccess(api: api, vault: vault)
         identity.activate(app)
+        #expect(!identity.needsRestore)
         await identity.waitUntilIdle()
         identity.signIn(app: app) { nonce in
             #expect(nonce == "n1_aaaaaaaaaaaaaaaaaaaa")

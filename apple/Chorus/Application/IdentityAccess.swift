@@ -64,7 +64,6 @@ final class IdentityAccess {
 
     func restore(_ app: ApplicationScope) {
         guard let api, let vault, !busy else { return }
-        needsRestore = true
         run {
             do {
                 guard let saved = try vault.load() else {
@@ -73,6 +72,7 @@ final class IdentityAccess {
                     self.needsRestore = false
                     return
                 }
+                self.needsRestore = true
                 if let userID = self.userID, userID != saved.userID { throw IdentityFailure.invalidSession }
                 let current: IdentitySession
                 if saved.accessExpires > self.now().addingTimeInterval(15) {
@@ -86,6 +86,7 @@ final class IdentityAccess {
                 }
                 try await self.install(current, app: app)
             } catch {
+                self.needsRestore = true
                 if case IdentityFailure.invalidSession = error {
                     self.renewal?.cancel()
                     self.session = nil
