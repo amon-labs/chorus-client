@@ -140,7 +140,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Cache Swift package checkouts
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/DerivedData/SourcePackages
           key: swiftpm-xcode-27-arm64-xcode-27.3-${{ hashFiles('apple/Chorus.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
@@ -149,7 +149,7 @@ jobs:
       # Cache compiler outputs, not test results or whole application bundles.
       - name: Restore Xcode compilation cache
         id: compilation-cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/ChorusCompilationCache
           key: xcode-cas-27C47-arm64-${{ hashFiles('apple/Chorus.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-${{ github.sha }}
@@ -269,7 +269,7 @@ jobs:
       # Save even when tests fail: successful compilation work is still useful.
       - name: Save Xcode compilation cache
         if: always() && !cancelled() && steps.compilation-cache.outcome == 'success' && steps.compilation-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.temp }}/ChorusCompilationCache
           key: ${{ steps.compilation-cache.outputs.cache-primary-key }}
