@@ -10,7 +10,7 @@ publish = false
 milestone = "Scoped Work Coordination"
 
 [dependencies]
-gpui-kit = "=1.1.0"
+gpui-kit = "=1.2.0"
 gstreamer = "=0.25.4"
 tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "time", "net", "sync"] }
 tokio-util = { version = "0.7", features = ["rt"] }
