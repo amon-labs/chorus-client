@@ -5,6 +5,11 @@ decision independent of version and account. Closing the window does not.
 Existing installations with an Everyday Hello checkpoint keep their normal launch.
 Use **Home → Account** to return, retry a saved sign-in or sign out.
 
+FirstHelloProgress owns the presenting window and the invitation preference.
+A verified identity dismisses the invitation without writing completion.
+Only an explicit dismissal records the local choice. Band and Source setup
+never inherit this preference.
+
 ## Run against a backend
 
 Set the app build setting `CHORUS_BACKEND_URL` to the trusted HTTPS API base
@@ -29,6 +34,10 @@ demonstrate Apple credential issuance or device Keychain access.
   validation or refresh must confirm the saved user before opening its store.
   Rotation replaces the item. A rejected session clears it. An outage keeps it
   for retry without exposing an unverified account.
+  Once verified, a local account stays open through a renewal outage. The
+  client retries after 30 seconds or on activation. Protected playback checks
+  credential expiry before preparation and again before consuming the file.
+  Explicit rejection ends the account scope even when the refresh had time left.
 - The API base and Backend user ID scope local data. Sign-out removes the local
   credential, ends account work and attempts server revocation. Unconfirmed
   revocation is reported. Account changes leave local playback intact.
@@ -59,3 +68,21 @@ These captures use revision `a896f75` on iOS 18.3 simulators. The iPad log recor
 cuts idle time and shows the invitation, system Apple Account requirement,
 dismissal, skip, Home and later account entry. The simulator had no signed-in
 Apple Account. No proof exchange or account creation is implied.
+
+### Review recordings
+
+On iPhone 16 Pro Simulator (iOS 18.3), application revision `1a373ec` shows
+the [standard Tilted transition](hello-standard.mp4) and
+[Accessibility Large with Reduce Motion](hello-accessible.mp4).
+Both silent clips trim launch idle time and hold the last frame for one second.
+The system Continue with Apple control requests a challenge on activation.
+These clips show layout and movement only. Gather playback and successful
+authentication cannot be inferred from them.
+
+Revision `1b6b9b5` limits tap recognition to the greeting. After a persisted
+skip and relaunch, Home → Account → Continue with Apple reached the
+[system Apple Account requirement](apple-account-required.png) against the
+local Backend. Closing it restored the account controls. The macOS suite
+passed 45 tests including the live challenge. Credential issuance, proof
+exchange, creation and device Keychain persistence still need a provisioned
+device and a compatible Backend audience.
