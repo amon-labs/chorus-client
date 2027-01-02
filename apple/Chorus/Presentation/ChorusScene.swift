@@ -73,7 +73,7 @@ struct ChorusScene: View {
         }
         .simultaneousGesture(TapGesture().onEnded {
             if scope.application.hello.owner == scope.id { scope.application.hello.dismiss() }
-        })
+        }, isEnabled: scope.application.hello.owner == scope.id)
         .onChange(of: section) {
             if scope.application.hello.owner == scope.id { scope.application.hello.dismiss() }
         }
