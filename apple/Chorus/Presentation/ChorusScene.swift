@@ -50,15 +50,15 @@ struct ChorusScene: View {
             splitView
             #endif
         }
-        .disabled(scope.application.identity.owner == scope.id)
-        .accessibilityHidden(scope.application.identity.owner == scope.id)
+        .disabled(scope.application.firstHello.owner == scope.id)
+        .accessibilityHidden(scope.application.firstHello.owner == scope.id)
         .overlay {
-            if scope.application.identity.owner == scope.id {
+            if scope.application.firstHello.owner == scope.id {
                 FirstHello(application: scope.application, scene: scope.id, destination: $greetingDestination)
                     .transition(reduced ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(reduced ? nil : .smooth(duration: 0.38), value: scope.application.identity.owner)
+        .animation(reduced ? nil : .smooth(duration: 0.38), value: scope.application.firstHello.owner)
         .overlay {
             #if os(iOS)
             // Match the launch surface until the first active scene decides whether to greet.
@@ -68,7 +68,7 @@ struct ChorusScene: View {
             #endif
             if scope.application.hello.owner == scope.id {
                 HelloLayer(application: scope.application, scene: scope.id,
-                           destination: scope.application.identity.owner == scope.id ? greetingDestination : nil)
+                           destination: scope.application.firstHello.owner == scope.id ? greetingDestination : nil)
             }
         }
         .simultaneousGesture(TapGesture().onEnded {
@@ -81,7 +81,8 @@ struct ChorusScene: View {
         .onChange(of: phase, initial: true) { _, phase in
             let app = scope.application
             if phase == .active {
-                app.identity.activate(scope.id, app: app)
+                app.firstHello.activate(scope.id, signedIn: app.identity.userID != nil)
+                app.identity.activate(app)
                 let continuing = app.playback.hasActivity || section == .about || GreetingSound.otherAudioPlaying
                 app.hello.enter(scope.id, continuing: continuing)
                 #if os(iOS)
@@ -91,9 +92,14 @@ struct ChorusScene: View {
                 app.hello.leave(scope.id)
             }
         }
+        .onChange(of: scope.application.identity.userID) { previous, current in
+            if previous == nil, current != nil {
+                scope.application.firstHello.dismiss(scope.id, complete: false)
+            }
+        }
         .onDisappear {
             scope.application.hello.leave(scope.id)
-            scope.application.identity.dismiss(scope.id, complete: false)
+            scope.application.dismissIdentity(scope.id, complete: false)
         }
         .onOpenURL { _ in scope.application.hello.targetedEntry() }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { _ in scope.application.hello.targetedEntry() }
@@ -155,9 +161,9 @@ struct ChorusScene: View {
         LocalPlaybackView(playback: scope.application.playback)
             .toolbar {
                 Button("Account", systemImage: "person.crop.circle") {
-                    scope.application.identity.present(scope.id)
+                    scope.application.firstHello.present(scope.id)
                 }
-                .disabled(scope.application.identity.owner != nil)
+                .disabled(scope.application.firstHello.owner != nil)
                 .accessibilityIdentifier("identity.open")
             }
     }

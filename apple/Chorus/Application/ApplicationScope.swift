@@ -10,6 +10,13 @@ final class ApplicationScope {
     let playback = Playback()
     let hello = EverydayHello()
     let identity = IdentityAccess()
+    let firstHello = FirstHelloProgress()
+
+    func dismissIdentity(_ scene: UUID, complete: Bool) {
+        guard firstHello.owner == scene else { return }
+        firstHello.dismiss(scene, complete: complete)
+        identity.cancelProof()
+    }
     let buildInfo: BuildInfo
     private(set) var account: AccountScope?
 
@@ -83,14 +90,14 @@ final class ApplicationScope {
         title: String,
         makeAuthorizedRequest: @escaping @Sendable () async throws -> URLRequest
     ) async throws {
-        guard let account else { throw CancellationError() }
+        guard let account, self.identity.canAuthorize else { throw CancellationError() }
         let intent = playback.beginPlayIntent()
         defer { playback.endPlayIntent(intent) }
         let file = try await account.resources.fileURL(
             for: identity, expectedDigest: digest, makeAuthorizedRequest: makeAuthorizedRequest
         )
         try Task.checkCancellation()
-        guard self.account === account, playback.isCurrentPlayIntent(intent) else { throw CancellationError() }
+        guard self.account === account, self.identity.canAuthorize, playback.isCurrentPlayIntent(intent) else { throw CancellationError() }
         try playback.load(file, title: title, accountOwned: true)
         try playback.play()
     }

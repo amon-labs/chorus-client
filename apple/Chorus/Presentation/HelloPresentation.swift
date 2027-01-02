@@ -13,7 +13,8 @@ struct HelloLayer: View {
     var body: some View {
         GeometryReader { area in
             #if os(iOS)
-            let stacked = application.identity.owner != scene && UIDevice.current.userInterfaceIdiom == .phone && area.size.height > area.size.width
+            let stacked = application.firstHello.owner != scene
+                && UIDevice.current.userInterfaceIdiom == .phone && area.size.height > area.size.width
             #else
             let stacked = false
             #endif
@@ -52,17 +53,20 @@ private struct HelloPresentation: View {
             let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
             let pose = HelloPose(time: seconds, reduced: reduced)
             let travel = reduced || destination == nil ? 0 : 1 - pose.opacity
+            let stationary = reduced && application.firstHello.owner == scene
             ZStack {
                 #if os(iOS)
-                Color(uiColor: .systemBackground).opacity(pose.opacity)
+                Color(uiColor: .systemBackground).opacity(stationary ? 0 : pose.opacity)
                 #else
                 Color(nsColor: .windowBackgroundColor).opacity(pose.opacity)
                 #endif
-                SoundBlob(pose: pose, stacked: stacked)
-                    .scaleEffect(1 - 0.2 * travel)
-                    .offset(x: ((destination?.x ?? center.x) - center.x) * travel,
-                            y: ((destination?.y ?? center.y) - center.y) * travel)
-                    .opacity(destination == nil || reduced ? pose.opacity : 1)
+                if !stationary {
+                    SoundBlob(pose: pose, stacked: stacked)
+                        .scaleEffect(1 - 0.2 * travel)
+                        .offset(x: ((destination?.x ?? center.x) - center.x) * travel,
+                                y: ((destination?.y ?? center.y) - center.y) * travel)
+                        .opacity(destination == nil ? pose.opacity : 1)
+                }
             }
         }
         .task {

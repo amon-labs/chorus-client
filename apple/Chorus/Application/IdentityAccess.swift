@@ -6,17 +6,15 @@ import Observation
 /// scene may resume an interactive proof. Tickets never survive dismissal.
 @MainActor @Observable
 final class IdentityAccess {
-    private static let completedKey = "firstHello.completed"
-    private let defaults: UserDefaults
+    private let now: () -> Date
     private let api: IdentityAPI?
     private let vault: (any SessionStorage)?
     private var session: IdentitySession?
     private var ticket: (value: String, expires: Date)?
     @ObservationIgnored private var operation: Task<Void, Never>?
+    private var interactive = false
     @ObservationIgnored private var renewal: Task<Void, Never>?
     private var attemptedRestore = false
-    private(set) var owner: UUID?
-    private(set) var completed: Bool
     private(set) var busy = false
     private(set) var needsRestore = false
     private(set) var notice: String?
@@ -37,41 +35,31 @@ final class IdentityAccess {
     convenience init() {
         let value = Bundle.main.object(forInfoDictionaryKey: "ChorusBackendURL") as? String ?? ""
         let endpoint = Self.endpoint(value)
-        self.init(defaults: .standard, api: endpoint.map(IdentityAPI.init(baseURL:)),
+        self.init(api: endpoint.map(IdentityAPI.init(baseURL:)),
                   vault: endpoint.map(SessionVault.init(origin:)))
     }
 
-    init(defaults: UserDefaults, api: IdentityAPI?, vault: (any SessionStorage)?) {
-        self.defaults = defaults
+    init(api: IdentityAPI?, vault: (any SessionStorage)?, now: @escaping () -> Date = { .now }) {
+        self.now = now
         self.api = api
         self.vault = vault
-        // Migrate prior installations before EverydayHello checkpoints this launch.
-        completed = defaults.object(forKey: Self.completedKey) as? Bool
-            ?? (defaults.object(forKey: EverydayHello.timestampKey) != nil)
-        defaults.set(completed, forKey: Self.completedKey)
     }
 
-    func activate(_ scene: UUID, app: ApplicationScope) {
-        if !completed, owner == nil { owner = scene }
+    var canAuthorize: Bool {
+        guard let session else { return false }
+        return session.accessExpires > now() && session.refreshExpires > now()
+    }
+
+    func activate(_ app: ApplicationScope) {
         guard !attemptedRestore || (needsRestore && !busy) else { return }
         attemptedRestore = true
         restore(app)
     }
 
-    func present(_ scene: UUID) {
-        if owner == nil { owner = scene }
-    }
-
-    func dismiss(_ scene: UUID, complete: Bool) {
-        guard owner == scene else { return }
-        if complete {
-            completed = true
-            defaults.set(true, forKey: Self.completedKey)
-        }
-        owner = nil
+    func cancelProof() {
         ticket = nil
         if !needsRestore { notice = nil }
-        if !needsRestore && session == nil { operation?.cancel() }
+        if interactive { operation?.cancel() }
     }
 
     func restore(_ app: ApplicationScope) {
@@ -80,35 +68,41 @@ final class IdentityAccess {
         run {
             do {
                 guard let saved = try vault.load() else {
+                    self.session = nil
+                    try await app.setAccount(nil)
                     self.needsRestore = false
                     return
                 }
+                if let userID = self.userID, userID != saved.userID { throw IdentityFailure.invalidSession }
                 let current: IdentitySession
-                if saved.accessExpires > Date.now.addingTimeInterval(15) {
+                if saved.accessExpires > self.now().addingTimeInterval(15) {
                     guard try await api.context(saved) == saved.userID else { throw IdentityFailure.invalidSession }
                     current = saved
                 } else {
-                    guard saved.refreshExpires > .now else { throw IdentityFailure.invalidSession }
+                    guard saved.refreshExpires > self.now() else { throw IdentityFailure.invalidSession }
                     current = try await api.refresh(saved)
                     guard current.userID == saved.userID else { throw IdentityFailure.invalidSession }
                     try vault.save(current)
                 }
                 try await self.install(current, app: app)
             } catch {
-                self.session = nil
-                try await app.setAccount(nil)
                 if case IdentityFailure.invalidSession = error {
+                    self.renewal?.cancel()
+                    self.session = nil
+                    try await app.setAccount(nil)
                     try vault.save(nil)
                     self.needsRestore = false
+                } else if self.session != nil {
+                    self.scheduleRenewal(app, after: 30)
                 }
                 throw error
             }
         }
     }
 
-    func signIn(_ scene: UUID, app: ApplicationScope, proof: @escaping @MainActor (String) async throws -> String) {
-        guard owner == scene, !needsRestore, session == nil, let api else { return }
-        run {
+    func signIn(app: ApplicationScope, proof: @escaping @MainActor (String) async throws -> String) {
+        guard !needsRestore, session == nil, let api else { return }
+        run(interactive: true) {
             self.ticket = nil
             let challenge = try await api.challenge()
             try Task.checkCancellation()
@@ -125,11 +119,11 @@ final class IdentityAccess {
         }
     }
 
-    func create(_ scene: UUID, app: ApplicationScope) {
-        guard owner == scene, let ticket, let api else { return }
-        run {
+    func create(app: ApplicationScope) {
+        guard let ticket, let api else { return }
+        run(interactive: true) {
             self.ticket = nil
-            guard ticket.expires > .now else { throw IdentityFailure.expiredProof }
+            guard ticket.expires > self.now() else { throw IdentityFailure.expiredProof }
             let session = try await api.create(ticket: ticket.value)
             try Task.checkCancellation()
             try await self.accept(session, app: app)
@@ -138,24 +132,26 @@ final class IdentityAccess {
 
     private func accept(_ session: IdentitySession, app: ApplicationScope) async throws {
         guard let vault else { throw VaultError() }
+        interactive = false
         try vault.save(session)
         needsRestore = true
         try await install(session, app: app)
     }
 
     private func install(_ session: IdentitySession, app: ApplicationScope) async throws {
-        guard session.accessExpires > .now, session.refreshExpires > .now else {
+        guard session.accessExpires > now(), session.refreshExpires > now() else {
             throw IdentityFailure.invalidSession
         }
-        let renewing = self.session != nil
         guard let apiOrigin = vault?.origin.absoluteString else { throw VaultError() }
         try await app.setAccount(.init(rawValue: "\(apiOrigin)#\(session.userID)"))
         self.session = session
         needsRestore = false
-        if !renewing, let owner { dismiss(owner, complete: true) }
+        scheduleRenewal(app, after: max(1, session.accessExpires.timeIntervalSince(now()) - 10))
+    }
+
+    private func scheduleRenewal(_ app: ApplicationScope, after delay: TimeInterval) {
         renewal?.cancel()
         renewal = Task { [weak self, weak app] in
-            let delay = max(1, session.accessExpires.timeIntervalSinceNow - 10)
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let app else { return }
             self?.restore(app)
@@ -180,12 +176,13 @@ final class IdentityAccess {
 
     func waitUntilIdle() async { await operation?.value }
 
-    private func run(_ work: @escaping @MainActor () async throws -> Void) {
+    private func run(interactive: Bool = false, _ work: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
         busy = true
+        self.interactive = interactive
         notice = nil
         operation = Task {
-            defer { busy = false; operation = nil }
+            defer { busy = false; self.interactive = false; operation = nil }
             do {
                 try Task.checkCancellation()
                 try await work()
