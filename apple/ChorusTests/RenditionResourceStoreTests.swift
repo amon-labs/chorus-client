@@ -10,15 +10,20 @@ struct RenditionResourceStoreTests {
     }
 
     @Test
-    func `Rendition identity encodes all five components without separator aliases`() {
+    func `Rendition identity encodes all five components without separator aliases`() throws {
         let first = RenditionIdentity(
-            relaySourceID: "a|b", assetID: "c", assetVersion: "1", renditionProfile: "audio", renditionVersion: "2"
+            relaySourceID: try RelaySourceID(7001), assetID: "c", assetVersion: "1", renditionProfile: "audio", renditionVersion: "2"
         )
         let second = RenditionIdentity(
-            relaySourceID: "a", assetID: "b|c", assetVersion: "1", renditionProfile: "audio", renditionVersion: "2"
+            relaySourceID: try RelaySourceID(7002), assetID: "c", assetVersion: "1", renditionProfile: "audio", renditionVersion: "2"
+        )
+        let third = RenditionIdentity(
+            relaySourceID: try RelaySourceID(7001), assetID: "c|1", assetVersion: "1", renditionProfile: "audio", renditionVersion: "2"
         )
         #expect(first != second)
         #expect(first.canonicalBytes != second.canonicalBytes)
+        #expect(first != third)
+        #expect(first.canonicalBytes != third.canonicalBytes)
     }
 
     @Test
@@ -36,7 +41,7 @@ struct RenditionResourceStoreTests {
         let store = RenditionResourceStore(accountDirectory: directory)
         await store.close()
         let identity = RenditionIdentity(
-            relaySourceID: "source", assetID: "asset", assetVersion: "1", renditionProfile: "original", renditionVersion: "1"
+            relaySourceID: try RelaySourceID(7001), assetID: "asset", assetVersion: "1", renditionProfile: "original", renditionVersion: "1"
         )
         await #expect(throws: ResourceError.closed) {
             try await store.fileURL(for: identity, expectedDigest: SHA256Digest(data: Data())) {
@@ -59,7 +64,7 @@ struct RenditionResourceStoreTests {
             return RenditionResourceStore.Download(temporaryFile: temporary, statusCode: 200, isHTTP: true)
         }
         let identity = RenditionIdentity(
-            relaySourceID: "source", assetID: "asset", assetVersion: "v1", renditionProfile: "lossless", renditionVersion: "v1"
+            relaySourceID: try RelaySourceID(7001), assetID: "asset", assetVersion: "v1", renditionProfile: "lossless", renditionVersion: "v1"
         )
 
         let first = Task {
@@ -91,7 +96,7 @@ struct RenditionResourceStoreTests {
             RenditionResourceStore.Download(temporaryFile: temporary, statusCode: 200, isHTTP: true)
         }
         let identity = RenditionIdentity(
-            relaySourceID: "source", assetID: "asset", assetVersion: "v1", renditionProfile: "original", renditionVersion: "v1"
+            relaySourceID: try RelaySourceID(7001), assetID: "asset", assetVersion: "v1", renditionProfile: "original", renditionVersion: "v1"
         )
         do {
             _ = try await store.fileURL(for: identity, expectedDigest: SHA256Digest(data: Data("expected".utf8))) {

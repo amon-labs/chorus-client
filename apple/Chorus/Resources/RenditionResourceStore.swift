@@ -17,7 +17,7 @@ nonisolated private enum AuthorizedDownloadSession {
 }
 
 nonisolated struct RenditionIdentity: Hashable, Sendable {
-    let relaySourceID: String
+    let relaySourceID: RelaySourceID
     let assetID: String
     let assetVersion: String
     let renditionProfile: String
@@ -26,7 +26,7 @@ nonisolated struct RenditionIdentity: Hashable, Sendable {
     var canonicalBytes: Data {
         // Length-prefix each UTF-8 component so embedded separators cannot alias.
         var result = Data()
-        for value in [relaySourceID, assetID, assetVersion, renditionProfile, renditionVersion] {
+        for value in [relaySourceID.decimalString, assetID, assetVersion, renditionProfile, renditionVersion] {
             let bytes = Data(value.utf8)
             var length = UInt64(bytes.count).bigEndian
             withUnsafeBytes(of: &length) { result.append(contentsOf: $0) }
