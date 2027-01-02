@@ -43,3 +43,5 @@ For UI automation tests on macOS, run `./bin/test-ui` within an active, unlocked
 - **[docs/observability.md](docs/observability.md)** — Profiling playback latency, signposts, and resource operations with Instruments.
 
 See [Everyday Hello](docs/everyday-hello.md) for the native greeting preview and sound source.
+
+See [First Hello](docs/first-hello.md) for Apple sign-in setup and verification.

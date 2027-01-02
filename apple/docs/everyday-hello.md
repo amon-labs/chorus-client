@@ -1,6 +1,6 @@
 # Everyday Hello
 
-Open Home on a clean install with an idle audio route. The file button should
+After [First Hello](first-hello.md), open Home with an idle audio route. The file button should
 work throughout. The system launch screen stays unchanged. The greeting lives
 in a noninteractive window overlay independent of navigation and playback.
 On portrait iPhone the character sits above the wordmark. Other layouts use
@@ -13,8 +13,8 @@ the whole layer fades into the live client. A tap passes through to the app.
 `aaf0bd8` on iOS 18.3. The clip starts just before the first app frame and
 ends on Home. The brand terms below apply to the mark in the recording.
 
-Run the Chorus scheme on a disposable simulator with a fresh app container.
-For repeat takes, remove only that test installation and run again. Use the
+Run the Chorus scheme on a disposable simulator and skip First Hello.
+The historical clip predates the first-run invitation. Use the
 built-in screen recorder for motion. Simulator video may omit audio. To audition
 the exact local asset separately, run `afplay Chorus/Media/Gather.wav` from
 `apple/`. For a combined preview, run the app with silent mode off.
